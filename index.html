@@ -1,1298 +1,939 @@
 <!DOCTYPE html>
 <html lang="es" class="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Buscador Rápido de Catálogo Truper y Etiquetado</title>
-    
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- Google Fonts: Inter & JetBrains Mono -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
-    
-    <!-- SheetJS para leer archivos CSV y Excel (.csv, .xlsx, .xls) -->
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
-    
-    <!-- JsBarcode para generar códigos de barras EAN-13 / Code128 -->
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Catálogo Truper & Etiquetado | CHAK SAAY</title>
+  <meta name="theme-color" content="#FF6600" />
+  <link rel="icon" type="image/png" href="./icon-512.png" />
+  <link rel="apple-touch-icon" href="./icon-512.png" />
+  <link rel="manifest" href="./manifest.json" />
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
-    <!-- Phosphor Icons -->
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Scrollbar discreto */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                    colors: {
-                        truper: {
-                            50: '#fff5ed',
-                            100: '#ffe8d4',
-                            400: '#ff8533',
-                            500: '#FF6600', // Naranja oficial Truper
-                            600: '#e05600',
-                            700: '#b84200',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-
-    <style>
-        ::-webkit-scrollbar {
-            width: 7px;
-            height: 7px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #090d16; 
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #334155; 
-            border-radius: 4px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #475569; 
-        }
-        .barcode-container svg {
-            max-width: 100%;
-            height: auto;
-        }
-        /* Estilos dedicados para impresión de etiqueta */
-        @media print {
-            body * {
-                visibility: hidden;
-            }
-            #label-print-area, #label-print-area * {
-                visibility: visible;
-            }
-            #label-print-area {
-                position: fixed;
-                left: 0;
-                top: 0;
-                width: 100%;
-                border: none !important;
-                box-shadow: none !important;
-            }
-        }
-    </style>
+    /* Estilos de impresión: Etiqueta Estándar vs Térmica 80mm */
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0;
+        margin: 0;
+      }
+      body.print-80mm #print-area {
+        width: 72mm !important;
+        max-width: 72mm !important;
+      }
+      .label-card {
+        page-break-inside: avoid;
+        break-inside: avoid;
+        border: 1.5px solid #000 !important;
+        margin-bottom: 6mm;
+      }
+      body.print-80mm .label-card {
+        border: none !important;
+        border-bottom: 2px dashed #000 !important;
+        padding: 4mm 2mm !important;
+        margin-bottom: 4mm !important;
+      }
+    }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col selection:bg-truper-500 selection:text-white">
+<body class="min-h-screen flex flex-col">
 
-    <!-- Contenedor de Notificaciones Toast -->
-    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
-
-    <!-- Barra Superior (Header) -->
-    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30 shadow-lg">
-        <div class="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-            <!-- Logo y Estado -->
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="bg-truper-500 text-white p-2 rounded-xl shadow-md shadow-truper-500/25 flex items-center justify-center shrink-0">
-                    <i class="ph-bold ph-barcode text-2xl"></i>
-                </div>
-                <div class="min-w-0">
-                    <h1 class="font-extrabold text-sm sm:text-lg leading-tight text-white tracking-tight truncate">
-                        Catálogo <span class="text-truper-500">TRUPER</span> & Etiquetado
-                    </h1>
-                    <p id="catalog-status" class="text-xs text-slate-400 flex items-center gap-1.5 truncate">
-                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse inline-block shrink-0"></span>
-                        <span>Cargando catalogo.csv...</span>
-                    </p>
-                </div>
-            </div>
-
-            <!-- Controles Globales -->
-            <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
-                <!-- Toggle Rápido Vista Principal de Precios: Con IVA vs Sin IVA -->
-                <div class="hidden md:flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1 text-xs">
-                    <button id="btn-view-iva" onclick="setPriceViewMode('iva')" class="px-2.5 py-1.5 rounded-lg font-bold transition bg-truper-500 text-white shadow">
-                        Netos (Con IVA)
-                    </button>
-                    <button id="btn-view-base" onclick="setPriceViewMode('base')" class="px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white">
-                        Sin IVA
-                    </button>
-                </div>
-
-                <!-- Botón Recargar Catálogo desde Servidor -->
-                <button onclick="fetchServerCatalog(true)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5" title="Sincronizar precios más recientes desde catalogo.csv">
-                    <i id="sync-icon" class="ph-bold ph-arrows-clockwise text-truper-500 text-sm"></i>
-                    <span>Actualizar Catálogo</span>
-                </button>
-            </div>
+  <!-- Barra Superior -->
+  <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <img src="./icon-512.png" alt="Logo" class="w-9 h-9 rounded-lg border border-orange-500/40 bg-slate-800 object-cover" onerror="this.style.display='none'" />
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight text-white">Catálogo <span class="text-orange-500">TRUPER</span> & Etiquetado</h1>
+            <span id="offline-badge" class="hidden text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Modo Offline</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="status-text">Sincronizando catalogo.csv...</span>
+          </div>
         </div>
-    </header>
+      </div>
 
-    <!-- Contenido Principal -->
-    <main class="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col lg:flex-row gap-5">
-        
-        <!-- Columna Principal (Buscador + Ficha Técnica) -->
-        <div class="flex-1 flex flex-col gap-5 min-w-0">
-            
-            <!-- Caja de Búsqueda Instantánea -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
-                <div class="relative flex items-center">
-                    <i class="ph-bold ph-magnifying-glass text-truper-500 text-2xl absolute left-4 pointer-events-none"></i>
-                    <input 
-                        type="text" 
-                        id="search-input" 
-                        autocomplete="off"
-                        autofocus
-                        placeholder="Escanea EAN o escribe Código (100048), Clave (PET-15X) o Descripción... [/ o F2]" 
-                        class="w-full bg-slate-950 border-2 border-slate-700 focus:border-truper-500 rounded-xl pl-12 pr-24 py-3.5 text-base sm:text-lg font-mono text-white placeholder-slate-500 focus:outline-none transition shadow-inner"
-                    >
-                    <div class="absolute right-3 flex items-center gap-1.5">
-                        <button id="clear-search-btn" onclick="clearSearch()" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1" title="Limpiar búsqueda (Esc)">
-                            <span>ESC</span>
-                            <i class="ph-bold ph-x"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Lista desplegable de coincidencias múltiples -->
-                <div id="search-results-dropdown" class="hidden mt-3 bg-slate-950 border border-slate-800 rounded-xl max-h-80 overflow-y-auto divide-y divide-slate-800/80 shadow-2xl"></div>
-
-                <!-- Barra de estado de búsqueda y toggle móvil IVA -->
-                <div class="mt-2.5 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-2">
-                    <div class="flex items-center gap-3">
-                        <span class="flex items-center gap-1 text-slate-300">
-                            <i class="ph-fill ph-lightning text-truper-500"></i> Indexado O(1) por Código, Clave y EAN
-                        </span>
-                        <span class="hidden md:inline text-slate-600">|</span>
-                        <span class="hidden md:inline">Atajos: <kbd class="bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 border border-slate-700">/</kbd> buscar, <kbd class="bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 border border-slate-700">Esc</kbd> limpiar</span>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <button onclick="togglePriceViewMode()" class="md:hidden bg-slate-800 text-truper-400 border border-slate-700 px-2.5 py-1 rounded-lg font-bold">
-                            Vista: <span id="mobile-view-label">Con IVA</span>
-                        </button>
-                        <span id="results-count" class="font-semibold text-truper-400"></span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Estado de Carga Automática / Error de Red -->
-            <div id="empty-state" class="bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl p-8 sm:p-12 text-center flex flex-col items-center justify-center my-auto">
-                <div id="loading-icon-box" class="w-16 h-16 bg-slate-800/80 rounded-2xl flex items-center justify-center text-truper-500 mb-4 border border-slate-700 shadow-lg">
-                    <i class="ph-duotone ph-spinner-gap animate-spin text-4xl"></i>
-                </div>
-                <h2 id="empty-state-title" class="text-xl font-extrabold text-white mb-2">Sincronizando Catálogo Truper...</h2>
-                <p id="empty-state-desc" class="text-slate-400 max-w-lg text-sm mb-6 leading-relaxed">
-                    Descargando automáticamente <code class="text-truper-400 bg-slate-800 px-1.5 py-0.5 rounded">catalogo.csv</code> desde el repositorio e indexando códigos, claves, EAN y precios.
-                </p>
-                <div id="retry-container" class="hidden">
-                    <button onclick="fetchServerCatalog(true)" class="bg-truper-500 hover:bg-truper-600 text-white px-5 py-3 rounded-xl text-sm font-bold transition flex items-center gap-2 shadow-lg shadow-truper-500/25">
-                        <i class="ph-bold ph-arrows-clockwise text-lg"></i> Reintentar descarga de catalogo.csv
-                    </button>
-                </div>
-            </div>
-
-            <!-- FICHA TÉCNICA COMPLETA DEL PRODUCTO -->
-            <div id="product-card" class="hidden flex flex-col gap-4">
-                
-                <!-- Tarjeta 1: Encabezado e Identificadores -->
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-                    <!-- Barra superior con Marca, Alta Rotación, Familia y Acciones -->
-                    <div class="bg-slate-800/70 border-b border-slate-800 px-5 py-3 flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span id="prod-brand" class="bg-truper-500 text-white px-3 py-1 rounded-lg text-xs font-extrabold uppercase tracking-wider shadow-sm">TRUPER</span>
-                            <span id="prod-high-rotation" class="hidden bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1">
-                                <i class="ph-fill ph-fire text-amber-400"></i> ALTA ROTACIÓN
-                            </span>
-                            <span id="prod-unit" class="bg-slate-900 text-slate-300 border border-slate-700 px-2.5 py-1 rounded-lg text-xs font-semibold">Pieza</span>
-                            <span id="prod-family-badge" class="bg-slate-900/80 text-slate-400 border border-slate-700/80 px-2.5 py-1 rounded-lg text-xs">
-                                Familia: <strong id="prod-family" class="text-slate-200">P085</strong> - <span id="prod-family-desc">Llaves ajustables</span>
-                            </span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button onclick="openLabelModal()" class="bg-truper-500/15 hover:bg-truper-500 text-truper-400 hover:text-white border border-truper-500/40 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5">
-                                <i class="ph-bold ph-printer"></i> Vista Etiqueta
-                            </button>
-                            <button onclick="copyFullSummary()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
-                                <i class="ph-bold ph-copy"></i> Copiar Ficha
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Cuerpo de Identificadores y Descripción -->
-                    <div class="p-5">
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                            <!-- Código -->
-                            <div class="bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex items-center justify-between transition">
-                                <div>
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Código</span>
-                                    <span id="prod-code" class="font-mono text-2xl font-extrabold text-white select-all">100048</span>
-                                </div>
-                                <button onclick="copyText('prod-code', 'Código')" class="bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-truper-400 p-2.5 rounded-xl border border-slate-800 transition" title="Copiar Código">
-                                    <i class="ph-bold ph-copy text-lg"></i>
-                                </button>
-                            </div>
-
-                            <!-- Clave -->
-                            <div class="bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex items-center justify-between transition">
-                                <div>
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Clave</span>
-                                    <span id="prod-key" class="font-mono text-2xl font-extrabold text-truper-400 select-all">PET-15X</span>
-                                </div>
-                                <button onclick="copyText('prod-key', 'Clave')" class="bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-truper-400 p-2.5 rounded-xl border border-slate-800 transition" title="Copiar Clave">
-                                    <i class="ph-bold ph-copy text-lg"></i>
-                                </button>
-                            </div>
-
-                            <!-- EAN -->
-                            <div class="bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex items-center justify-between transition">
-                                <div class="min-w-0 pr-2">
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Código EAN-13</span>
-                                    <span id="prod-ean" class="font-mono text-lg sm:text-xl font-bold text-slate-200 select-all block truncate">7506240674542</span>
-                                </div>
-                                <button onclick="copyText('prod-ean', 'EAN')" class="bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-truper-400 p-2.5 rounded-xl border border-slate-800 transition shrink-0" title="Copiar EAN">
-                                    <i class="ph-bold ph-copy text-lg"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Descripción Completa -->
-                        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4">
-                            <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-1">Descripción Oficial</span>
-                            <h2 id="prod-desc" class="text-lg sm:text-xl font-bold text-white leading-snug">
-                                Perico 15" cromado con mango antiderrapante Truper
-                            </h2>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Tarjeta 2: Matriz Completa de Precios (Netos con IVA y Sin IVA) -->
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                        <div class="flex items-center gap-2">
-                            <i class="ph-bold ph-currency-dollar text-truper-500 text-xl"></i>
-                            <h3 class="font-bold text-sm uppercase tracking-wider text-slate-200">Matriz de Precios del Catálogo</h3>
-                        </div>
-                        <div class="flex items-center gap-2 text-xs">
-                            <span class="text-slate-400">Margen Mercado:</span>
-                            <span id="prod-margin-code" class="font-mono font-bold bg-slate-800 text-slate-200 px-2 py-0.5 rounded border border-slate-700">MM00</span>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                        <!-- Precio Público Gigante (5 cols) -->
-                        <div class="xl:col-span-5 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 border-2 border-truper-500 rounded-2xl p-5 flex flex-col justify-between shadow-lg relative overflow-hidden">
-                            <div>
-                                <div class="flex items-center justify-between gap-2 mb-1">
-                                    <span id="main-price-title" class="text-xs font-extrabold uppercase tracking-wider text-truper-400">Precio Público Neto</span>
-                                    <span id="main-price-badge" class="bg-truper-500 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">CON IVA</span>
-                                </div>
-                                <div class="flex items-center justify-between mt-2">
-                                    <div id="prod-pub-main" class="text-4xl sm:text-5xl font-black text-white tracking-tight font-mono">
-                                        $0.00
-                                    </div>
-                                    <button onclick="copyPrice('prod-pub-main', 'Precio Público')" class="bg-truper-500 hover:bg-truper-600 text-white p-3 rounded-xl shadow-md transition" title="Copiar Precio Público">
-                                        <i class="ph-bold ph-copy text-xl"></i>
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
-                                <span id="sub-price-label" class="text-slate-400">Precio Público sin IVA:</span>
-                                <span id="prod-pub-sub" class="font-mono text-sm font-bold text-slate-300">$0.00</span>
-                            </div>
-                        </div>
-
-                        <!-- Tabla Comparativa de Niveles: Medio Mayoreo, Mayoreo, Distribuidor y Mínimo (7 cols) -->
-                        <div class="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <!-- Medio Mayoreo -->
-                            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-sky-400 uppercase">Medio Mayoreo</span>
-                                    <button onclick="copyPrice('prod-mmay-main', 'Medio Mayoreo')" class="text-slate-400 hover:text-white p-1 rounded transition" title="Copiar">
-                                        <i class="ph-bold ph-copy"></i>
-                                    </button>
-                                </div>
-                                <div id="prod-mmay-main" class="font-mono text-2xl font-extrabold text-white my-1">$0.00</div>
-                                <div class="text-[11px] text-slate-400 flex justify-between border-t border-slate-800/80 pt-1.5">
-                                    <span id="lbl-mmay-sub">Sin IVA:</span>
-                                    <span id="prod-mmay-sub" class="font-mono font-semibold text-slate-300">$0.00</span>
-                                </div>
-                            </div>
-
-                            <!-- Mayoreo -->
-                            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-emerald-400 uppercase">Mayoreo</span>
-                                    <button onclick="copyPrice('prod-may-main', 'Mayoreo')" class="text-slate-400 hover:text-white p-1 rounded transition" title="Copiar">
-                                        <i class="ph-bold ph-copy"></i>
-                                    </button>
-                                </div>
-                                <div id="prod-may-main" class="font-mono text-2xl font-extrabold text-emerald-400 my-1">$0.00</div>
-                                <div class="text-[11px] text-slate-400 flex justify-between border-t border-slate-800/80 pt-1.5">
-                                    <span id="lbl-may-sub">Sin IVA:</span>
-                                    <span id="prod-may-sub" class="font-mono font-semibold text-slate-300">$0.00</span>
-                                </div>
-                            </div>
-
-                            <!-- Distribuidor -->
-                            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-purple-400 uppercase">Distribuidor</span>
-                                    <button onclick="copyPrice('prod-dist-main', 'Distribuidor')" class="text-slate-400 hover:text-white p-1 rounded transition" title="Copiar">
-                                        <i class="ph-bold ph-copy"></i>
-                                    </button>
-                                </div>
-                                <div id="prod-dist-main" class="font-mono text-2xl font-extrabold text-purple-300 my-1">$0.00</div>
-                                <div class="text-[11px] text-slate-400 flex justify-between border-t border-slate-800/80 pt-1.5">
-                                    <span id="lbl-dist-sub">Sin IVA:</span>
-                                    <span id="prod-dist-sub" class="font-mono font-semibold text-slate-300">$0.00</span>
-                                </div>
-                            </div>
-
-                            <!-- Precio Mínimo de Venta -->
-                            <div class="bg-slate-950 border border-amber-500/30 rounded-xl p-3.5 flex flex-col justify-between">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-amber-400 uppercase flex items-center gap-1">
-                                        <i class="ph-fill ph-shield-warning"></i> Mínimo de Venta
-                                    </span>
-                                    <button onclick="copyPrice('prod-min-sale', 'Precio Mínimo')" class="text-slate-400 hover:text-white p-1 rounded transition" title="Copiar">
-                                        <i class="ph-bold ph-copy"></i>
-                                    </button>
-                                </div>
-                                <div id="prod-min-sale" class="font-mono text-2xl font-extrabold text-amber-300 my-1">$0.00</div>
-                                <div class="text-[11px] text-slate-400 flex justify-between border-t border-slate-800/80 pt-1.5">
-                                    <span>Tope autorizado</span>
-                                    <span class="text-amber-500/80 font-semibold">Catálogo</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Calculadora Rápida por Empaque (Caja Interior y Master) -->
-                    <div class="mt-4 bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-4">
-                        <div class="flex items-center gap-2 text-xs font-semibold text-slate-300">
-                            <i class="ph-duotone ph-calculator text-truper-500 text-lg"></i>
-                            <span>Total por Empaque (Precio Público Neto):</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-4 text-xs">
-                            <div class="bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg">
-                                <span class="text-slate-400">Caja (<strong id="calc-box-qty" class="text-white">1</strong> pzas):</span>
-                                <span id="calc-box-total" class="font-mono font-bold text-truper-400 ml-1.5">$0.00</span>
-                            </div>
-                            <div class="bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg">
-                                <span class="text-slate-400">Master (<strong id="calc-master-qty" class="text-white">1</strong> pzas):</span>
-                                <span id="calc-master-total" class="font-mono font-bold text-emerald-400 ml-1.5">$0.00</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Tarjeta 3: Logística/Empaque + Código de Barras EAN + Datos SAT CFDI 4.0 -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    
-                    <!-- Empaque, Logística y SAT (7 cols) -->
-                    <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col justify-between gap-4">
-                        <div>
-                            <div class="flex items-center gap-2 mb-3">
-                                <i class="ph-bold ph-package text-truper-500 text-lg"></i>
-                                <h3 class="font-bold text-xs uppercase tracking-wider text-slate-300">Empaque y Dimensiones Logísticas</h3>
-                            </div>
-                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Caja Interior</span>
-                                    <span id="prod-box" class="font-mono text-xl font-extrabold text-white mt-0.5 block">2</span>
-                                    <span class="text-[10px] text-slate-400">piezas</span>
-                                </div>
-                                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Caja Master</span>
-                                    <span id="prod-master" class="font-mono text-xl font-extrabold text-truper-400 mt-0.5 block">12</span>
-                                    <span class="text-[10px] text-slate-400">piezas</span>
-                                </div>
-                                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Peso Unitario</span>
-                                    <span id="prod-weight" class="font-mono text-lg font-bold text-slate-200 mt-0.5 block">1.35</span>
-                                    <span class="text-[10px] text-slate-400">Kg</span>
-                                </div>
-                                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-center">
-                                    <span class="text-[10px] uppercase font-bold text-slate-500 block">Volumen</span>
-                                    <span id="prod-volume" class="font-mono text-lg font-bold text-slate-200 mt-0.5 block">1,226</span>
-                                    <span class="text-[10px] text-slate-400">cm³</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Datos Fiscales CFDI 4.0 (SAT) -->
-                        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
-                            <div class="flex items-center justify-between mb-1.5">
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                    <i class="ph-bold ph-receipt text-emerald-400"></i> Datos Fiscales CFDI 4.0 (SAT)
-                                </span>
-                                <button onclick="copyText('prod-sat-code', 'Clave SAT')" class="text-xs text-truper-400 hover:text-truper-300 font-semibold flex items-center gap-1">
-                                    <i class="ph-bold ph-copy"></i> Copiar Clave SAT
-                                </button>
-                            </div>
-                            <div class="flex flex-wrap items-baseline gap-2">
-                                <span id="prod-sat-code" class="font-mono text-base font-extrabold text-emerald-400 select-all">27111707</span>
-                                <span class="text-slate-600">•</span>
-                                <span id="prod-sat-desc" class="text-xs sm:text-sm text-slate-300">Llaves ajustables</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Código de Barras Visual Listo para Escanear (5 cols) -->
-                    <div class="lg:col-span-5 bg-white rounded-2xl p-4 flex flex-col items-center justify-center shadow-xl border-4 border-slate-800">
-                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-slate-500 mb-1">Código de Barras EAN / SKU</span>
-                        <div class="barcode-container w-full flex justify-center overflow-hidden py-1">
-                            <svg id="barcode-svg"></svg>
-                        </div>
-                        <span id="barcode-fallback-msg" class="hidden text-xs text-slate-500 font-mono py-6">Sin código numérico válido</span>
-                        <span class="text-[10px] text-slate-400 mt-1">Escaneable directamente desde pantalla</span>
-                    </div>
-
-                </div>
-            </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Switch IVA -->
+        <div class="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
+          <button id="btn-iva-on" onclick="setIvaMode(true)" class="px-2.5 py-1.5 rounded-md font-semibold bg-orange-600 text-white transition">Neto (c/IVA)</button>
+          <button id="btn-iva-off" onclick="setIvaMode(false)" class="px-2.5 py-1.5 rounded-md font-semibold text-slate-400 hover:text-white transition">Sin IVA</button>
         </div>
 
-        <!-- Columna Derecha: Historial Reciente (Últimos 15 consultados) -->
-        <aside class="w-full lg:w-80 shrink-0 flex flex-col gap-4">
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col h-full max-h-[calc(100vh-6.5rem)]">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                    <div class="flex items-center gap-2">
-                        <i class="ph-bold ph-clock-counter-clockwise text-truper-500 text-lg"></i>
-                        <h3 class="font-bold text-sm text-white">Últimos Consultados</h3>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <button onclick="exportHistoryCSV()" id="btn-export-history" class="hidden text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg transition flex items-center gap-1 font-semibold" title="Descargar lista para etiquetas">
-                            <i class="ph-bold ph-download-simple"></i> CSV
-                        </button>
-                        <button onclick="clearHistory()" id="btn-clear-history" class="hidden text-xs text-slate-400 hover:text-red-400 p-1 rounded-lg transition" title="Limpiar historial">
-                            <i class="ph-bold ph-trash"></i>
-                        </button>
-                    </div>
-                </div>
+        <!-- Botón Cola de Etiquetas -->
+        <button onclick="openQueueModal()" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+          <span>🏷️ Cola</span>
+          <span id="queue-count" class="bg-orange-600 text-white text-[11px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+        </button>
 
-                <div id="history-list" class="flex-1 overflow-y-auto py-3 space-y-2">
-                    <div class="text-center py-8 px-4">
-                        <p class="text-xs text-slate-500">Aquí aparecerán tus últimos productos escaneados o buscados para volver a verlos en un clic.</p>
-                    </div>
-                </div>
-            </div>
-        </aside>
+        <!-- Actualizar Catálogo -->
+        <button onclick="loadCatalog(true)" title="Forzar descarga desde GitHub" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+          <span>🔄 Actualizar</span>
+        </button>
+      </div>
+    </div>
+  </header>
 
-    </main>
-
-    <!-- Modal de Vista Previa e Impresión de Etiqueta -->
-    <div id="label-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-            <div class="px-5 py-3.5 bg-slate-800 border-b border-slate-700 flex items-center justify-between">
-                <h3 class="font-bold text-sm text-white flex items-center gap-2">
-                    <i class="ph-bold ph-tag text-truper-500"></i> Vista Previa de Etiqueta de Anaquel
-                </h3>
-                <button onclick="closeLabelModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
-                    <i class="ph-bold ph-x text-lg"></i>
-                </button>
-            </div>
-            
-            <div class="p-6 flex flex-col items-center bg-slate-950">
-                <!-- Área imprimible de etiqueta -->
-                <div id="label-print-area" class="bg-white text-slate-950 w-full max-w-[340px] border-2 border-slate-900 rounded-lg p-3.5 shadow-lg">
-                    <div class="flex items-center justify-between border-b-2 border-slate-900 pb-1.5 mb-2">
-                        <span id="lbl-brand" class="font-black text-xs uppercase tracking-wider bg-slate-900 text-white px-2 py-0.5 rounded">TRUPER</span>
-                        <span id="lbl-code-key" class="font-mono font-extrabold text-sm">100048 • PET-15X</span>
-                    </div>
-                    <p id="lbl-desc" class="text-xs font-bold leading-tight line-clamp-2 min-h-[2rem] mb-2">
-                        Perico 15" cromado con mango antiderrapante Truper
-                    </p>
-                    <div class="flex items-end justify-between gap-2">
-                        <div class="flex-1 flex flex-col items-start">
-                            <svg id="lbl-barcode-svg" class="max-w-[150px] h-auto"></svg>
-                            <span id="lbl-unit" class="text-[10px] font-bold uppercase text-slate-600 mt-0.5">Precio Neto / Pieza</span>
-                        </div>
-                        <div class="text-right">
-                            <span class="text-[10px] font-extrabold uppercase block text-slate-600">IVA INCLUIDO</span>
-                            <span id="lbl-price" class="font-mono text-3xl font-black tracking-tighter leading-none">$0.00</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="px-5 py-3.5 bg-slate-900 border-t border-slate-800 flex justify-end gap-2">
-                <button onclick="closeLabelModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800">Cerrar</button>
-                <button onclick="window.print()" class="bg-truper-500 hover:bg-truper-600 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow">
-                    <i class="ph-bold ph-printer"></i> Imprimir Etiqueta
-                </button>
-            </div>
-        </div>
+  <!-- Buscador Principal y Filtros Rápidos -->
+  <section class="max-w-7xl w-full mx-auto px-4 pt-4 pb-2">
+    <div class="relative">
+      <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-orange-500">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </div>
+      <input
+        id="search-input"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Escanea EAN o escribe Código (100048), Clave (PET-15X) o Descripción... [Captura global Odoo activa]"
+        class="w-full bg-slate-900 border-2 border-slate-700 focus:border-orange-500 rounded-xl pl-12 pr-24 py-3.5 text-base sm:text-lg text-white placeholder-slate-500 focus:outline-none shadow-lg transition"
+      />
+      <button id="clear-btn" onclick="clearSearch()" class="hidden absolute inset-y-0 right-3 my-auto h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-medium">
+        ESC
+      </button>
     </div>
 
-    <script>
-        /**
-         * ESTADO GLOBAL E ÍNDICES EN MEMORIA O(1)
-         */
-        let catalogData = [];
-        let indexByCode = new Map();
-        let indexByKey = new Map();
-        let indexByEan = new Map();
+    <!-- Barra de Chips: Marcas + Alta Rotación + Info -->
+    <div class="flex flex-wrap items-center justify-between gap-2 mt-2.5">
+      <div class="flex flex-wrap items-center gap-1.5" id="brand-chips">
+        <button onclick="toggleHighRotation()" id="chip-rotacion" class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/60 transition">
+          ★ Alta Rotación
+        </button>
+        <span class="text-slate-700 mx-0.5">|</span>
+        <button onclick="toggleBrandFilter('TRUPER')" data-brand="TRUPER" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">TRUPER</button>
+        <button onclick="toggleBrandFilter('PRETUL')" data-brand="PRETUL" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">PRETUL</button>
+        <button onclick="toggleBrandFilter('VOLTECK')" data-brand="VOLTECK" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">VOLTECK</button>
+        <button onclick="toggleBrandFilter('FOSET')" data-brand="FOSET" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">FOSET</button>
+        <button onclick="toggleBrandFilter('HERMEX')" data-brand="HERMEX" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">HERMEX</button>
+        <button onclick="toggleBrandFilter('FIERO')" data-brand="FIERO" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">FIERO</button>
+        <button onclick="toggleBrandFilter('KLINTEK')" data-brand="KLINTEK" class="brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition">KLINTEK</button>
+      </div>
+      <div class="text-[11px] text-slate-500 hidden md:block">
+        ⚡ Escaneo directo sin clic (modo Odoo PdV) · Atajos: <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">/</kbd> buscar · <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-slate-300">ESC</kbd> limpiar
+      </div>
+    </div>
+  </section>
 
-        let currentProduct = null;
-        let recentHistory = [];
-        let priceViewMode = localStorage.getItem('truper_price_view') || 'iva'; // 'iva' | 'base'
-        let searchDebounceTimer = null;
+  <!-- Contenido Principal -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-3 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    
+    <!-- Columna Izquierda: Lista de Resultados -->
+    <div class="lg:col-span-5 flex flex-col gap-2">
+      <div class="flex items-center justify-between text-xs text-slate-400 px-1">
+        <span id="results-label">Resultados</span>
+        <span id="results-count" class="font-mono-code">0</span>
+      </div>
+      <div id="results-list" class="space-y-2 max-h-[68vh] overflow-y-auto pr-1">
+        <!-- Tarjetas de resultados -->
+      </div>
+    </div>
 
-        /**
-         * INICIALIZACIÓN AUTOMÁTICA DESDE ./catalogo.csv
-         */
-        window.addEventListener('DOMContentLoaded', async () => {
-            applyPriceViewButtons();
+    <!-- Columna Derecha: Ficha Detallada del Producto -->
+    <div class="lg:col-span-7">
+      <div id="detail-empty" class="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center flex flex-col items-center justify-center min-h-[380px]">
+        <div class="w-14 h-14 rounded-2xl bg-slate-800/80 flex items-center justify-center text-2xl mb-3">📦</div>
+        <h2 class="text-base font-bold text-slate-200">Listo para escanear o buscar</h2>
+        <p class="text-xs text-slate-400 max-w-md mt-1">
+          Dispara tu pistola escáner o empieza a teclear cualquier código desde cualquier lugar de la pantalla.
+        </p>
+      </div>
 
-            // Cargar historial reciente
-            try {
-                const savedHistory = localStorage.getItem('truper_recent_history');
-                if (savedHistory) {
-                    recentHistory = JSON.parse(savedHistory);
-                    renderHistory();
-                }
-            } catch (e) { recentHistory = []; }
+      <div id="detail-card" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5 shadow-xl">
+        <!-- Encabezado Producto -->
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+          <div class="space-y-1.5 flex-1 min-w-[220px]">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="det-marca" class="px-2.5 py-0.5 rounded-md text-xs font-extrabold bg-orange-600 text-white tracking-wide">TRUPER</span>
+              <span id="det-codigo" class="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700">100048</span>
+              <span id="det-clave" class="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-slate-800 text-orange-400 border border-slate-700">PET-15X</span>
+              <span id="det-rotacion" class="hidden px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">★ ALTA ROTACIÓN</span>
+            </div>
+            <h2 id="det-desc" class="text-lg sm:text-xl font-bold text-white leading-snug pt-1">Descripción del producto</h2>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-400 pt-0.5">
+              <span>Familia: <strong id="det-familia" class="text-slate-300">-</strong></span>
+              <button id="btn-ver-familia" onclick="filterByCurrentFamily()" class="hidden text-orange-400 hover:text-orange-300 underline font-semibold">
+                Ver toda la familia →
+              </button>
+            </div>
+          </div>
 
-            setupEventListeners();
+          <!-- Acciones Etiqueta -->
+          <div class="flex flex-col sm:flex-row gap-2">
+            <button onclick="addCurrentToQueue()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+              <span>➕ Cola Etiqueta</span>
+            </button>
+            <button onclick="openSinglePrintModal()" class="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-xs font-bold text-white flex items-center gap-1.5 shadow-lg shadow-orange-600/20 transition">
+              <span>🖨️ Imprimir Etiqueta</span>
+            </button>
+          </div>
+        </div>
 
-            // Descargar y procesar automáticamente catalogo.csv desde el repositorio
-            await fetchServerCatalog(false);
-            focusSearchInput();
+        <!-- Matriz de Precios -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Lista de Precios <span id="iva-tag" class="text-orange-400">(Neto con IVA 16%)</span></span>
+            <span id="det-margen-code" class="text-xs font-mono-code text-slate-400">Margen Sug: -</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div class="col-span-2 sm:col-span-1 bg-gradient-to-br from-orange-600/20 to-orange-900/10 border-2 border-orange-500/60 rounded-xl p-3">
+              <div class="text-[11px] font-semibold text-orange-300">Público</div>
+              <div id="price-publico" class="text-xl font-extrabold text-white font-mono-code mt-0.5">$0.00</div>
+              <div id="price-publico-unit" class="text-[10px] text-slate-400 mt-0.5">Unidad: PZA</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Medio Mayoreo</div>
+              <div id="price-medio" class="text-base font-bold text-slate-100 font-mono-code mt-0.5">$0.00</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Mayoreo</div>
+              <div id="price-mayoreo" class="text-base font-bold text-slate-100 font-mono-code mt-0.5">$0.00</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Distribuidor</div>
+              <div id="price-dist" class="text-base font-bold text-emerald-400 font-mono-code mt-0.5">$0.00</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400">Mínimo Venta</div>
+              <div id="price-min" class="text-base font-bold text-amber-400 font-mono-code mt-0.5">$0.00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calculadora de Utilidad y Margen Real -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-emerald-400">📊 Calculadora de Utilidad Real</span>
+              <span class="text-[11px] text-slate-400">(sobre Precio Distribuidor)</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <label for="dist-discount" class="text-slate-400">Tu Desc. Dist (%):</label>
+              <input id="dist-discount" type="number" step="0.5" min="0" max="80" value="0" onchange="saveDiscountAndRecalc()" oninput="saveDiscountAndRecalc()" class="w-16 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono-code text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">Tu Costo Real</div>
+              <div id="calc-costo-real" class="font-mono-code font-bold text-white text-sm mt-0.5">$0.00</div>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">Utilidad Público</div>
+              <div id="calc-util-pub" class="font-mono-code font-bold text-emerald-400 text-sm mt-0.5">$0.00 (0%)</div>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400">Utilidad Mayoreo</div>
+              <div id="calc-util-may" class="font-mono-code font-bold text-sky-400 text-sm mt-0.5">$0.00 (0%)</div>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-lg p-2.5">
+              <div class="text-[11px] text-slate-400 flex items-center justify-between">
+                <span>Simular Precio:</span>
+              </div>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <input id="sim-price" type="number" step="0.5" placeholder="0.00" oninput="recalcMarginOnly()" class="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono-code text-white text-xs focus:border-orange-500 focus:outline-none" />
+                <span id="sim-result" class="font-mono-code font-bold text-[11px] text-slate-300">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Logística y Datos Fiscales SAT -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <!-- Empaques -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Logística y Empaques</div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-slate-900 p-2 rounded-lg border border-slate-800/70">
+                <span class="text-slate-400 block text-[11px]">Caja Interior</span>
+                <strong id="det-inner" class="text-white font-mono-code text-sm">1</strong>
+                <span id="det-inner-total" class="block text-[11px] text-orange-400 font-mono-code">$0.00</span>
+              </div>
+              <div class="bg-slate-900 p-2 rounded-lg border border-slate-800/70">
+                <span class="text-slate-400 block text-[11px]">Caja Master</span>
+                <strong id="det-master" class="text-white font-mono-code text-sm">1</strong>
+                <span id="det-master-total" class="block text-[11px] text-orange-400 font-mono-code">$0.00</span>
+              </div>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400 pt-1">
+              <span>Peso: <strong id="det-peso" class="text-slate-200">-</strong></span>
+              <span>Volumen: <strong id="det-vol" class="text-slate-200">-</strong></span>
+            </div>
+          </div>
+
+          <!-- Código de Barras y SAT -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] text-slate-400 block">Clave SAT (CFDI 4.0)</span>
+                <button onclick="copySatCode()" class="font-mono-code text-xs font-bold text-sky-400 hover:text-sky-300 flex items-center gap-1 mt-0.5" title="Copiar clave SAT">
+                  <span id="det-sat">-</span>
+                  <span>📋</span>
+                </button>
+              </div>
+              <span id="det-ean-text" class="font-mono-code text-xs text-slate-400">-</span>
+            </div>
+            <div class="bg-white rounded-lg p-2 mt-2 flex items-center justify-center overflow-hidden">
+              <svg id="detail-barcode"></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historial Reciente -->
+      <div class="mt-4 bg-slate-900/60 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">🕒 Consultados Recientemente</span>
+          <button onclick="clearHistory()" class="text-[11px] text-slate-500 hover:text-slate-300">Limpiar</button>
+        </div>
+        <div id="history-list" class="flex flex-wrap gap-1.5">
+          <span class="text-xs text-slate-500">Sin historial aún.</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal de Impresión de Etiquetas (Individual o Cola Térmica 80mm) -->
+  <div id="print-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="p-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="modal-title" class="font-bold text-white text-base">Vista Previa de Etiqueta</h3>
+          <p class="text-xs text-slate-400">Optimizado para rollo térmico 80mm o etiqueta de anaquel</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <!-- Selector Formato Impresión -->
+          <div class="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
+            <button id="fmt-80mm" onclick="setPrintFormat('80mm')" class="px-2.5 py-1 rounded-md font-semibold bg-orange-600 text-white">Térmica 80mm</button>
+            <button id="fmt-std" onclick="setPrintFormat('std')" class="px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white">Estándar</button>
+          </div>
+          <button onclick="closePrintModal()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">✕</button>
+        </div>
+      </div>
+
+      <!-- Área imprimible -->
+      <div class="p-4 overflow-y-auto bg-slate-950 flex-1 flex justify-center">
+        <div id="print-area" class="bg-white text-black p-4 rounded-xl w-full max-w-[340px] space-y-4">
+          <!-- Etiquetas renderizadas aquí -->
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900">
+        <button id="btn-clear-queue" onclick="clearLabelQueue()" class="hidden px-3 py-2 rounded-xl bg-red-950/60 hover:bg-red-900/70 border border-red-800/60 text-xs font-semibold text-red-300">
+          🗑️ Vaciar Cola
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button onclick="closePrintModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Cerrar</button>
+          <button onclick="window.print()" class="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-xs font-bold text-white shadow-lg">
+            🖨️ Imprimir Ahora
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-900 py-3 px-4 text-center text-[11px] text-slate-500">
+    CHAK SAAY Ferromateriales · <a href="https://www.chaksaay.com.mx" target="_blank" class="text-slate-400 hover:text-orange-400">www.chaksaay.com.mx</a>
+  </footer>
+
+  <script>
+    // Registro Service Worker PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // Estado Global
+    let catalog = [];
+    let exactMap = new Map();
+    let currentItem = null;
+    let includeIva = true;
+    let activeBrand = null;
+    let onlyHighRotation = false;
+    let labelQueue = JSON.parse(localStorage.getItem('truper_label_queue') || '[]');
+    let recentHistory = JSON.parse(localStorage.getItem('truper_history') || '[]');
+    let printFormat = '80mm';
+
+    // Detectar estado de conexión
+    function updateOnlineStatus() {
+      const badge = document.getElementById('offline-badge');
+      if (!navigator.onLine) badge.classList.remove('hidden');
+      else badge.classList.add('hidden');
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+
+    // Cargar descuento guardado
+    const savedDiscount = localStorage.getItem('truper_dist_discount');
+    if (savedDiscount !== null) {
+      document.getElementById('dist-discount').value = savedDiscount;
+    }
+
+    // Captura global de teclado estilo Odoo Punto de Venta
+    document.addEventListener('keydown', (e) => {
+      const searchInput = document.getElementById('search-input');
+      const printModal = document.getElementById('print-modal');
+
+      if (e.key === 'Escape') {
+        if (!printModal.classList.contains('hidden')) {
+          closePrintModal();
+          return;
+        }
+        clearSearch();
+        return;
+      }
+
+      if (e.key === '/' || e.key === 'F2') {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+        return;
+      }
+
+      // Si el modal está abierto o el usuario escribe en otro input (ej. descuento o simulador), no robar foco
+      if (!printModal.classList.contains('hidden')) return;
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+      // Si presiona tecla imprimible (número, letra o guión), enfocar buscador automáticamente
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        searchInput.focus();
+      }
+    });
+
+    // Normalizar claves de columnas
+    function normKey(str) {
+      return String(str || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function parseNum(val) {
+      if (typeof val === 'number') return val;
+      const cleaned = String(val || '0').replace(/[^0-9.-]/g, '');
+      const n = parseFloat(cleaned);
+      return isNaN(n) ? 0 : n;
+    }
+
+    function cleanEan(val) {
+      if (!val) return '';
+      let s = String(val).trim();
+      if (/e\+/i.test(s)) {
+        const n = Number(s);
+        if (!isNaN(n)) s = n.toFixed(0);
+      }
+      return s.replace(/\.0+$/, '').replace(/[^0-9A-Za-z]/g, '');
+    }
+
+    // Descargar y procesar catalogo.csv
+    async function loadCatalog(force = false) {
+      const dot = document.getElementById('status-dot');
+      const statusText = document.getElementById('status-text');
+      dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      statusText.textContent = 'Cargando catalogo.csv...';
+
+      try {
+        const url = force ? `./catalogo.csv?t=${Date.now()}` : './catalogo.csv';
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buffer = await res.arrayBuffer();
+
+        // Detección UTF-8 vs Latin1 (Windows-1252)
+        let text = new TextDecoder('utf-8').decode(buffer);
+        if (text.includes('\uFFFD')) {
+          text = new TextDecoder('windows-1252').decode(buffer);
+        }
+
+        const wb = XLSX.read(text, { type: 'string', raw: false });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+        catalog = [];
+        exactMap.clear();
+
+        rows.forEach((rawRow) => {
+          const r = {};
+          Object.keys(rawRow).forEach(k => { r[normKey(k)] = rawRow[k]; });
+
+          const codigo = String(r.CODIGO || r.COD || '').trim();
+          const clave = String(r.CLAVE || '').trim();
+          const desc = String(r.DESCRIPCION || r.DESCRIPCIONCORTA || '').trim();
+          if (!codigo && !clave && !desc) return;
+
+          const item = {
+            codigo,
+            clave,
+            desc,
+            marca: String(r.MARCA || 'TRUPER').trim().toUpperCase(),
+            ean: cleanEan(r.EAN || r.CODIGODEBARRAS || r.UPC),
+            unidad: String(r.UNIDAD || r.UM || 'PZA').trim(),
+            inner: parseNum(r.CAJA || r.INNER || r.CAJAINTERIOR) || 1,
+            master: parseNum(r.MASTER || r.CAJAMASTER) || 1,
+            pPublico: parseNum(r.PRECIOPUBLICO || r.PUBLICO),
+            pMedio: parseNum(r.MEDIOMAYOREO || r.PRECIOMEDIOMAYOREO),
+            pMayoreo: parseNum(r.MAYOREO || r.PRECIOMAYOREO),
+            pDist: parseNum(r.DISTRIBUIDOR || r.PRECIODISTRIBUIDOR),
+            pMin: parseNum(r.PRECIOMINIMO || r.MINIMO || r.PRECIOMINIMODEVENTA),
+            familia: String(r.FAMILIA || r.LINEA || '').trim(),
+            altaRotacion: /SI|S|1|TRUE|ALTA/i.test(String(r.ALTAROTACION || r.ROTACION || '')),
+            margen: String(r.MARGEN || '').trim(),
+            peso: String(r.PESO || r.PESOKG || '').trim(),
+            volumen: String(r.VOLUMEN || '').trim(),
+            sat: String(r.CLAVESAT || r.CODIGOSAT || r.SAT || '').trim(),
+            searchBlob: `${codigo} ${clave} ${desc} ${r.MARCA || ''} ${r.FAMILIA || ''} ${cleanEan(r.EAN)}`.toLowerCase()
+          };
+
+          catalog.push(item);
+          if (item.codigo) exactMap.set(item.codigo.toUpperCase(), item);
+          if (item.clave) exactMap.set(item.clave.toUpperCase(), item);
+          if (item.ean) exactMap.set(item.ean.toUpperCase(), item);
         });
 
-        /**
-         * DESCARGA AUTOMÁTICA DE ./catalogo.csv DESDE GITHUB PAGES
-         */
-        async function fetchServerCatalog(isManualRefresh = false) {
-            const statusEl = document.getElementById('catalog-status');
-            const syncIcon = document.getElementById('sync-icon');
-            const emptyTitle = document.getElementById('empty-state-title');
-            const emptyDesc = document.getElementById('empty-state-desc');
-            const retryContainer = document.getElementById('retry-container');
-            const loadingIconBox = document.getElementById('loading-icon-box');
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        statusText.textContent = `${catalog.length.toLocaleString('es-MX')} artículos listos`;
+        renderHistory();
+        runSearch();
+      } catch (err) {
+        dot.className = 'w-2 h-2 rounded-full bg-red-500';
+        statusText.textContent = 'Error al cargar catalogo.csv';
+        document.getElementById('results-list').innerHTML = `
+          <div class="bg-red-950/40 border border-red-800/60 rounded-xl p-4 text-center space-y-2">
+            <div class="text-sm font-bold text-red-300">No se pudo leer catalogo.csv</div>
+            <p class="text-xs text-slate-400">Verifica que catalogo.csv esté en la raíz del repositorio y presiona Reintentar.</p>
+            <button onclick="loadCatalog(true)" class="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold">🔄 Reintentar</button>
+          </div>`;
+      }
+    }
 
-            if (syncIcon) syncIcon.classList.add('animate-spin');
-            if (retryContainer) retryContainer.classList.add('hidden');
+    // Búsqueda con debounce
+    let searchTimer = null;
+    const searchInput = document.getElementById('search-input');
 
-            statusEl.innerHTML = `
-                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse inline-block shrink-0"></span>
-                <span>Descargando catalogo.csv...</span>
-            `;
+    searchInput.addEventListener('input', () => {
+      document.getElementById('clear-btn').classList.toggle('hidden', !searchInput.value);
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runSearch, 70);
+    });
 
-            try {
-                // Parámetro ?v= evita que el navegador use una versión vieja en caché al actualizar el CSV en GitHub
-                const response = await fetch('./catalogo.csv?v=' + Date.now(), { cache: 'no-store' });
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status} al buscar catalogo.csv`);
-                }
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runSearch(true);
+        searchInput.select();
+      }
+    });
 
-                const arrayBuffer = await response.arrayBuffer();
-                const buffer = new Uint8Array(arrayBuffer);
+    function clearSearch() {
+      searchInput.value = '';
+      document.getElementById('clear-btn').classList.add('hidden');
+      runSearch();
+      searchInput.focus();
+    }
 
-                // Detección automática UTF-8 / Windows-1252 (Latin1) para acentos en español
-                let textContent;
-                try {
-                    const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
-                    textContent = utf8Decoder.decode(buffer);
-                } catch (err) {
-                    const win1252Decoder = new TextDecoder('windows-1252');
-                    textContent = win1252Decoder.decode(buffer);
-                }
+    function toggleBrandFilter(brand) {
+      activeBrand = (activeBrand === brand) ? null : brand;
+      document.querySelectorAll('.brand-chip').forEach(btn => {
+        const isSelected = btn.dataset.brand === activeBrand;
+        btn.className = isSelected
+          ? 'brand-chip px-2.5 py-1 rounded-lg text-xs font-bold border border-orange-500 bg-orange-600 text-white transition'
+          : 'brand-chip px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-white transition';
+      });
+      runSearch();
+    }
 
-                const workbook = XLSX.read(textContent, { type: 'string', raw: true });
-                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                const rawRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+    function toggleHighRotation() {
+      onlyHighRotation = !onlyHighRotation;
+      const btn = document.getElementById('chip-rotacion');
+      btn.className = onlyHighRotation
+        ? 'px-2.5 py-1 rounded-lg text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300 transition'
+        : 'px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/60 transition';
+      runSearch();
+    }
 
-                if (!rawRows || rawRows.length === 0) {
-                    throw new Error('El archivo catalogo.csv está vacío.');
-                }
+    function filterByCurrentFamily() {
+      if (!currentItem || !currentItem.familia) return;
+      activeBrand = null;
+      onlyHighRotation = false;
+      searchInput.value = currentItem.familia;
+      document.getElementById('clear-btn').classList.remove('hidden');
+      runSearch();
+    }
 
-                const normalized = normalizeTruperRows(rawRows);
-                catalogData = normalized;
-                rebuildSearchIndexes(normalized);
+    function runSearch(autoSelectFirst = false) {
+      const q = searchInput.value.trim();
+      const qUpper = q.toUpperCase();
+      const listEl = document.getElementById('results-list');
+      const countEl = document.getElementById('results-count');
 
-                const now = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-                statusEl.innerHTML = `
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0"></span>
-                    <span class="text-slate-200 font-bold">${normalized.length.toLocaleString()} artículos</span>
-                    <span class="hidden sm:inline text-slate-400 truncate">• Sincronizado (${now})</span>
-                `;
+      // Coincidencia exacta O(1)
+      if (qUpper && exactMap.has(qUpper) && !activeBrand && !onlyHighRotation) {
+        const exact = exactMap.get(qUpper);
+        selectProduct(exact);
+      }
 
-                if (emptyTitle) emptyTitle.textContent = 'Catálogo Truper Listo para Buscar';
-                if (emptyDesc) {
-                    emptyDesc.innerHTML = `Se cargaron <strong class="text-white">${normalized.length.toLocaleString()} artículos</strong> directamente desde <code class="text-truper-400 bg-slate-800 px-1.5 py-0.5 rounded">catalogo.csv</code>. Escanea un código de barras o escribe en el buscador.`;
-                }
-                if (loadingIconBox) {
-                    loadingIconBox.innerHTML = `<i class="ph-duotone ph-scan text-4xl"></i>`;
-                }
-
-                if (isManualRefresh) {
-                    showToast(`Catálogo actualizado (${normalized.length.toLocaleString()} artículos)`, 'success');
-                    if (currentProduct) {
-                        const updatedProd = indexByCode.get(currentProduct.code.toUpperCase()) || indexByKey.get(currentProduct.key.toUpperCase());
-                        if (updatedProd) selectProduct(updatedProd, false);
-                    }
-                }
-
-            } catch (error) {
-                console.error('Error cargando ./catalogo.csv:', error);
-                statusEl.innerHTML = `
-                    <span class="w-2 h-2 rounded-full bg-red-500 inline-block shrink-0"></span>
-                    <span class="text-red-400 font-semibold">Error al cargar catalogo.csv</span>
-                `;
-                if (emptyTitle) emptyTitle.textContent = 'No se pudo cargar catalogo.csv';
-                if (emptyDesc) {
-                    emptyDesc.innerHTML = `Asegúrate de que el archivo <code class="text-truper-400 bg-slate-800 px-1.5 py-0.5 rounded">catalogo.csv</code> esté subido en la misma carpeta raíz de tu repositorio junto a <code class="text-slate-300">index.html</code>.`;
-                }
-                if (loadingIconBox) {
-                    loadingIconBox.innerHTML = `<i class="ph-duotone ph-warning-circle text-red-400 text-4xl"></i>`;
-                }
-                if (retryContainer) retryContainer.classList.remove('hidden');
-                showToast('No se encontró catalogo.csv en el servidor', 'error');
-            } finally {
-                if (syncIcon) syncIcon.classList.remove('animate-spin');
-            }
+      let matches = [];
+      if (!q && !activeBrand && !onlyHighRotation) {
+        matches = catalog.slice(0, 40);
+        document.getElementById('results-label').textContent = 'Vista rápida del catálogo';
+      } else {
+        const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+        document.getElementById('results-label').textContent = 'Coincidencias encontradas';
+        for (let i = 0; i < catalog.length; i++) {
+          const item = catalog[i];
+          if (activeBrand && item.marca !== activeBrand) continue;
+          if (onlyHighRotation && !item.altaRotacion) continue;
+          let ok = true;
+          for (let t = 0; t < terms.length; t++) {
+            if (!item.searchBlob.includes(terms[t])) { ok = false; break; }
+          }
+          if (ok) {
+            matches.push(item);
+            if (matches.length >= 80) break;
+          }
         }
+      }
 
-        /**
-         * CONSTRUCCIÓN DE ÍNDICES HASH PARA BÚSQUEDA INSTANTÁNEA O(1)
-         */
-        function rebuildSearchIndexes(products) {
-            indexByCode.clear();
-            indexByKey.clear();
-            indexByEan.clear();
+      countEl.textContent = matches.length === 80 ? '80+' : matches.length;
 
-            for (let i = 0; i < products.length; i++) {
-                const p = products[i];
-                p.id = i;
-                if (p.code) indexByCode.set(p.code.toUpperCase(), p);
-                if (p.key) indexByKey.set(p.key.toUpperCase(), p);
-                if (p.ean) indexByEan.set(p.ean, p);
-            }
+      if (autoSelectFirst && matches.length > 0) {
+        selectProduct(matches[0]);
+      }
+
+      if (matches.length === 0) {
+        listEl.innerHTML = `<div class="bg-slate-900/50 border border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">Sin resultados para "${q}"</div>`;
+        return;
+      }
+
+      listEl.innerHTML = matches.map((item) => {
+        const pub = formatMoney(applyIva(item.pPublico));
+        const isSelected = currentItem && currentItem.codigo === item.codigo;
+        return `
+          <div onclick='selectProductByCode("${item.codigo.replace(/"/g, '&quot;')}")'
+               class="cursor-pointer rounded-xl p-3 border transition ${isSelected ? 'bg-slate-800/90 border-orange-500' : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 text-orange-400">${item.marca}</span>
+                <span class="font-mono-code text-xs font-bold text-slate-200">${item.codigo}</span>
+                <span class="font-mono-code text-xs text-slate-400">${item.clave}</span>
+                ${item.altaRotacion ? '<span class="text-amber-400 text-xs" title="Alta Rotación">★</span>' : ''}
+              </div>
+              <span class="font-mono-code text-sm font-extrabold text-white">${pub}</span>
+            </div>
+            <div class="text-xs text-slate-300 mt-1 line-clamp-1">${item.desc}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function selectProductByCode(code) {
+      const item = exactMap.get(code.toUpperCase());
+      if (item) selectProduct(item);
+    }
+
+    function applyIva(price) {
+      return includeIva ? price * 1.16 : price;
+    }
+
+    function formatMoney(n) {
+      return '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function setIvaMode(withIva) {
+      includeIva = withIva;
+      document.getElementById('btn-iva-on').className = withIva
+        ? 'px-2.5 py-1.5 rounded-md font-semibold bg-orange-600 text-white transition'
+        : 'px-2.5 py-1.5 rounded-md font-semibold text-slate-400 hover:text-white transition';
+      document.getElementById('btn-iva-off').className = !withIva
+        ? 'px-2.5 py-1.5 rounded-md font-semibold bg-orange-600 text-white transition'
+        : 'px-2.5 py-1.5 rounded-md font-semibold text-slate-400 hover:text-white transition';
+      document.getElementById('iva-tag').textContent = withIva ? '(Neto con IVA 16%)' : '(Sin IVA)';
+      runSearch();
+      if (currentItem) renderDetail();
+    }
+
+    function selectProduct(item) {
+      currentItem = item;
+      addToHistory(item);
+      renderDetail();
+      runSearch();
+    }
+
+    function renderDetail() {
+      if (!currentItem) return;
+      document.getElementById('detail-empty').classList.add('hidden');
+      document.getElementById('detail-card').classList.remove('hidden');
+
+      document.getElementById('det-marca').textContent = currentItem.marca;
+      document.getElementById('det-codigo').textContent = currentItem.codigo;
+      document.getElementById('det-clave').textContent = currentItem.clave;
+      document.getElementById('det-desc').textContent = currentItem.desc;
+      document.getElementById('det-familia').textContent = currentItem.familia || 'General';
+      document.getElementById('btn-ver-familia').classList.toggle('hidden', !currentItem.familia);
+      document.getElementById('det-rotacion').classList.toggle('hidden', !currentItem.altaRotacion);
+      document.getElementById('det-margen-code').textContent = currentItem.margen ? `Margen Sug: ${currentItem.margen}` : '';
+
+      const pPub = applyIva(currentItem.pPublico);
+      const pMed = applyIva(currentItem.pMedio);
+      const pMay = applyIva(currentItem.pMayoreo);
+      const pDis = applyIva(currentItem.pDist);
+      const pMin = applyIva(currentItem.pMin);
+
+      document.getElementById('price-publico').textContent = formatMoney(pPub);
+      document.getElementById('price-publico-unit').textContent = `Unidad: ${currentItem.unidad}`;
+      document.getElementById('price-medio').textContent = formatMoney(pMed);
+      document.getElementById('price-mayoreo').textContent = formatMoney(pMay);
+      document.getElementById('price-dist').textContent = formatMoney(pDis);
+      document.getElementById('price-min').textContent = formatMoney(pMin);
+
+      document.getElementById('det-inner').textContent = `${currentItem.inner} ${currentItem.unidad}`;
+      document.getElementById('det-inner-total').textContent = formatMoney(pPub * currentItem.inner);
+      document.getElementById('det-master').textContent = `${currentItem.master} ${currentItem.unidad}`;
+      document.getElementById('det-master-total').textContent = formatMoney(pPub * currentItem.master);
+
+      document.getElementById('det-peso').textContent = currentItem.peso ? `${currentItem.peso} kg` : '-';
+      document.getElementById('det-vol').textContent = currentItem.volumen ? `${currentItem.volumen} cm³` : '-';
+      document.getElementById('det-sat').textContent = currentItem.sat || 'No especificado';
+      document.getElementById('det-ean-text').textContent = currentItem.ean || currentItem.codigo;
+
+      // Generar código de barras
+      const codeVal = currentItem.ean || currentItem.codigo;
+      const isEan13 = /^\d{13}$/.test(codeVal);
+      try {
+        JsBarcode('#detail-barcode', codeVal, {
+          format: isEan13 ? 'EAN13' : 'CODE128',
+          lineColor: '#000000',
+          width: 2,
+          height: 44,
+          displayValue: true,
+          fontSize: 12,
+          margin: 4
+        });
+      } catch (e) {
+        JsBarcode('#detail-barcode', currentItem.codigo, {
+          format: 'CODE128',
+          lineColor: '#000000',
+          width: 2,
+          height: 44,
+          displayValue: true,
+          fontSize: 12,
+          margin: 4
+        });
+      }
+
+      recalcMarginOnly();
+    }
+
+    // Calculadora de Utilidad Real
+    function saveDiscountAndRecalc() {
+      const val = parseFloat(document.getElementById('dist-discount').value) || 0;
+      localStorage.setItem('truper_dist_discount', val);
+      recalcMarginOnly();
+    }
+
+    function recalcMarginOnly() {
+      if (!currentItem) return;
+      const descPct = parseFloat(document.getElementById('dist-discount').value) || 0;
+      const baseDist = applyIva(currentItem.pDist);
+      const costoReal = baseDist * (1 - descPct / 100);
+      const pPub = applyIva(currentItem.pPublico);
+      const pMay = applyIva(currentItem.pMayoreo);
+
+      const utilPub = pPub - costoReal;
+      const pctPub = costoReal > 0 ? ((utilPub / costoReal) * 100).toFixed(1) : '0.0';
+
+      const utilMay = pMay - costoReal;
+      const pctMay = costoReal > 0 ? ((utilMay / costoReal) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('calc-costo-real').textContent = formatMoney(costoReal);
+      document.getElementById('calc-util-pub').textContent = `${formatMoney(utilPub)} (${pctPub}%)`;
+      document.getElementById('calc-util-may').textContent = `${formatMoney(utilMay)} (${pctMay}%)`;
+
+      const simVal = parseFloat(document.getElementById('sim-price').value);
+      const simEl = document.getElementById('sim-result');
+      if (!isNaN(simVal) && simVal > 0 && costoReal > 0) {
+        const uSim = simVal - costoReal;
+        const pSim = ((uSim / costoReal) * 100).toFixed(1);
+        simEl.textContent = `${formatMoney(uSim)} (${pSim}%)`;
+        simEl.className = uSim >= 0 ? 'font-mono-code font-bold text-[11px] text-emerald-400' : 'font-mono-code font-bold text-[11px] text-red-400';
+      } else {
+        simEl.textContent = '-';
+        simEl.className = 'font-mono-code font-bold text-[11px] text-slate-400';
+      }
+    }
+
+    function copySatCode() {
+      if (!currentItem || !currentItem.sat) return;
+      navigator.clipboard.writeText(currentItem.sat);
+      const el = document.getElementById('det-sat');
+      const orig = el.textContent;
+      el.textContent = '¡Copiado!';
+      setTimeout(() => { el.textContent = orig; }, 1000);
+    }
+
+    // Historial
+    function addToHistory(item) {
+      recentHistory = recentHistory.filter(h => h.codigo !== item.codigo);
+      recentHistory.unshift({ codigo: item.codigo, clave: item.clave });
+      recentHistory = recentHistory.slice(0, 15);
+      localStorage.setItem('truper_history', JSON.stringify(recentHistory));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('history-list');
+      if (recentHistory.length === 0) {
+        container.innerHTML = '<span class="text-xs text-slate-500">Sin historial aún.</span>';
+        return;
+      }
+      container.innerHTML = recentHistory.map(h => `
+        <button onclick="selectProductByCode('${h.codigo}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono-code text-slate-200 transition">
+          ${h.codigo} · <span class="text-orange-400">${h.clave}</span>
+        </button>
+      `).join('');
+    }
+
+    function clearHistory() {
+      recentHistory = [];
+      localStorage.removeItem('truper_history');
+      renderHistory();
+    }
+
+    // Cola de Impresión de Etiquetas
+    function updateQueueBadge() {
+      document.getElementById('queue-count').textContent = labelQueue.length;
+    }
+    updateQueueBadge();
+
+    function addCurrentToQueue() {
+      if (!currentItem) return;
+      if (!labelQueue.some(i => i.codigo === currentItem.codigo)) {
+        labelQueue.push(currentItem);
+        localStorage.setItem('truper_label_queue', JSON.stringify(labelQueue));
+        updateQueueBadge();
+      }
+    }
+
+    function clearLabelQueue() {
+      labelQueue = [];
+      localStorage.removeItem('truper_label_queue');
+      updateQueueBadge();
+      closePrintModal();
+    }
+
+    function setPrintFormat(fmt) {
+      printFormat = fmt;
+      document.getElementById('fmt-80mm').className = fmt === '80mm'
+        ? 'px-2.5 py-1 rounded-md font-semibold bg-orange-600 text-white'
+        : 'px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white';
+      document.getElementById('fmt-std').className = fmt === 'std'
+        ? 'px-2.5 py-1 rounded-md font-semibold bg-orange-600 text-white'
+        : 'px-2.5 py-1 rounded-md font-semibold text-slate-400 hover:text-white';
+      document.body.classList.toggle('print-80mm', fmt === '80mm');
+    }
+
+    function openSinglePrintModal() {
+      if (!currentItem) return;
+      document.getElementById('modal-title').textContent = 'Etiqueta Individual';
+      document.getElementById('btn-clear-queue').classList.add('hidden');
+      renderLabels([currentItem]);
+      document.getElementById('print-modal').classList.remove('hidden');
+      setPrintFormat(printFormat);
+    }
+
+    function openQueueModal() {
+      const items = labelQueue.length > 0 ? labelQueue : (currentItem ? [currentItem] : []);
+      if (items.length === 0) return;
+      document.getElementById('modal-title').textContent = `Cola de Etiquetas (${items.length})`;
+      document.getElementById('btn-clear-queue').classList.toggle('hidden', labelQueue.length === 0);
+      renderLabels(items);
+      document.getElementById('print-modal').classList.remove('hidden');
+      setPrintFormat(printFormat);
+    }
+
+    function closePrintModal() {
+      document.getElementById('print-modal').classList.add('hidden');
+    }
+
+    function renderLabels(items) {
+      const area = document.getElementById('print-area');
+      area.innerHTML = items.map((item, idx) => {
+        const pub = formatMoney(applyIva(item.pPublico));
+        return `
+          <div class="label-card border-2 border-black p-3 rounded-lg text-black bg-white">
+            <div class="flex justify-between items-center border-b border-black pb-1 mb-1.5">
+              <span class="font-extrabold text-xs tracking-wider uppercase">${item.marca}</span>
+              <span class="font-mono-code font-bold text-xs">CÓD: ${item.codigo} · ${item.clave}</span>
+            </div>
+            <div class="text-xs font-bold leading-tight mb-2 uppercase">${item.desc}</div>
+            <div class="flex items-end justify-between gap-2">
+              <div>
+                <div class="text-[10px] font-bold uppercase text-neutral-700">${includeIva ? 'Precio Neto' : 'Precio s/IVA'} (${item.unidad})</div>
+                <div class="text-3xl font-black font-mono-code tracking-tight leading-none">${pub}</div>
+              </div>
+              <svg id="lbl-bc-${idx}" class="max-w-[140px]"></svg>
+            </div>
+            <div class="text-[9px] text-right text-neutral-600 mt-1 font-semibold">CHAK SAAY FERROMATERIALES</div>
+          </div>
+        `;
+      }).join('');
+
+      items.forEach((item, idx) => {
+        const codeVal = item.ean || item.codigo;
+        const isEan13 = /^\d{13}$/.test(codeVal);
+        try {
+          JsBarcode(`#lbl-bc-${idx}`, codeVal, {
+            format: isEan13 ? 'EAN13' : 'CODE128',
+            lineColor: '#000',
+            width: 1.5,
+            height: 32,
+            displayValue: true,
+            fontSize: 10,
+            margin: 0
+          });
+        } catch (e) {
+          JsBarcode(`#lbl-bc-${idx}`, item.codigo, {
+            format: 'CODE128',
+            lineColor: '#000',
+            width: 1.5,
+            height: 32,
+            displayValue: true,
+            fontSize: 10,
+            margin: 0
+          });
         }
-
-        /**
-         * NORMALIZACIÓN EXACTA DE LAS 26 COLUMNAS DE TRUPER
-         */
-        function normalizeHeaderKey(str) {
-            return String(str || '')
-                .toLowerCase()
-                .normalize('NFD').replace(/[̀-ͯ]/g, '')
-                .replace(/\s+/g, ' ')
-                .trim();
-        }
-
-        function cleanEanOrCode(val) {
-            if (val === null || val === undefined || val === '') return '';
-            let s = String(val).trim();
-            if (s.endsWith('.0')) s = s.slice(0, -2);
-            if (/^\d+(\.\d+)?e\+\d+$/i.test(s)) {
-                const num = Number(s);
-                if (!isNaN(num)) s = num.toFixed(0);
-            }
-            return s;
-        }
-
-        function parseNum(val) {
-            if (typeof val === 'number') return isNaN(val) ? 0 : val;
-            if (!val) return 0;
-            const cleaned = String(val).replace(/[^0-9.-]+/g, '');
-            const parsed = parseFloat(cleaned);
-            return isNaN(parsed) ? 0 : parsed;
-        }
-
-        function normalizeTruperRows(rows) {
-            if (!rows.length) return [];
-
-            const sampleKeys = Object.keys(rows[0]);
-            const colMap = {};
-            sampleKeys.forEach(origKey => {
-                colMap[normalizeHeaderKey(origKey)] = origKey;
-            });
-
-            const getCol = (candidates) => {
-                for (const c of candidates) {
-                    if (colMap[c] !== undefined) return colMap[c];
-                }
-                return null;
-            };
-
-            const cCodigo = getCol(['codigo', 'code', 'sku']);
-            const cClave = getCol(['clave', 'modelo', 'key']);
-            const cDesc = getCol(['descripcion', 'nombre', 'producto']);
-            const cUnidad = getCol(['unidad', 'uom']);
-            const cCaja = getCol(['caja']);
-            const cMaster = getCol(['master']);
-            const cPrecio = getCol(['precio']);
-            const cMayoreoSin = getCol(['precio mayoreo sin iva']);
-            const cMayoreoCon = getCol(['precio mayoreo con iva']);
-            const cDistSin = getCol(['precio distribuidor sin iva']);
-            const cDistCon = getCol(['precio distribuidor con iva']);
-            const cPubSin = getCol(['precio publico sin iva']);
-            const cPubCon = getCol(['precio publico con iva']);
-            const cMMaySin = getCol(['precio medio mayoreo sin iva']);
-            const cMMayCon = getCol(['precio medio mayoreo con iva']);
-            const cEan = getCol(['ean', 'codigo de barras', 'barcode']);
-            const cMarca = getCol(['marca', 'brand']);
-            const cAltaRot = getCol(['alta rotacion']);
-            const cMinVenta = getCol(['precio minimo de venta']);
-            const cPeso = getCol(['peso[kg]', 'peso']);
-            const cVolumen = getCol(['volumen[cm3]', 'volumen']);
-            const cFamilia = getCol(['familia']);
-            const cDescFamilia = getCol(['descripcion familia']);
-            const cMargen = getCol(['margen de mercado']);
-            const cSatCode = getCol(['codigo sat']);
-            const cSatDesc = getCol(['descripcion sat']);
-
-            const result = [];
-            for (let i = 0; i < rows.length; i++) {
-                const r = rows[i];
-                const code = cCodigo ? cleanEanOrCode(r[cCodigo]) : '';
-                const key = cClave ? String(r[cClave] || '').trim() : '';
-                const ean = cEan ? cleanEanOrCode(r[cEan]) : '';
-                const desc = cDesc ? String(r[cDesc] || '').trim() : '';
-
-                if (!code && !key && !ean && !desc) continue;
-
-                let pubCon = cPubCon ? parseNum(r[cPubCon]) : 0;
-                if (!pubCon && cPrecio) pubCon = parseNum(r[cPrecio]);
-                let pubSin = cPubSin ? parseNum(r[cPubSin]) : (pubCon ? pubCon / 1.16 : 0);
-
-                let mmayCon = cMMayCon ? parseNum(r[cMMayCon]) : 0;
-                let mmaySin = cMMaySin ? parseNum(r[cMMaySin]) : (mmayCon ? mmayCon / 1.16 : 0);
-
-                let mayCon = cMayoreoCon ? parseNum(r[cMayoreoCon]) : 0;
-                let maySin = cMayoreoSin ? parseNum(r[cMayoreoSin]) : (mayCon ? mayCon / 1.16 : 0);
-
-                let distCon = cDistCon ? parseNum(r[cDistCon]) : 0;
-                let distSin = cDistSin ? parseNum(r[cDistSin]) : (distCon ? distCon / 1.16 : 0);
-
-                const minVenta = cMinVenta ? parseNum(r[cMinVenta]) : 0;
-
-                const rawRot = cAltaRot ? String(r[cAltaRot]).trim().toLowerCase() : '0';
-                const highRotation = (rawRot === '1' || rawRot === 'si' || rawRot === 'sí' || rawRot === 'true');
-
-                result.push({
-                    code,
-                    key,
-                    ean,
-                    desc: desc || 'Sin descripción',
-                    brand: cMarca ? String(r[cMarca] || 'TRUPER').trim() : 'TRUPER',
-                    unit: cUnidad ? String(r[cUnidad] || 'Pieza').trim() : 'Pieza',
-                    box: cCaja ? parseNum(r[cCaja]) : 1,
-                    master: cMaster ? parseNum(r[cMaster]) : 1,
-                    pubCon,
-                    pubSin,
-                    mmayCon,
-                    mmaySin,
-                    mayCon,
-                    maySin,
-                    distCon,
-                    distSin,
-                    minVenta,
-                    highRotation,
-                    weight: cPeso ? parseNum(r[cPeso]) : 0,
-                    volume: cVolumen ? parseNum(r[cVolumen]) : 0,
-                    family: cFamilia ? String(r[cFamilia] || '').trim() : '',
-                    familyDesc: cDescFamilia ? String(r[cDescFamilia] || '').trim() : '',
-                    marginCode: cMargen ? String(r[cMargen] || '').trim() : '',
-                    satCode: cSatCode ? cleanEanOrCode(r[cSatCode]) : '',
-                    satDesc: cSatDesc ? String(r[cSatDesc] || '').trim() : ''
-                });
-            }
-            return result;
-        }
-
-        /**
-         * MOTOR DE BÚSQUEDA ULTRARRÁPIDO (INDEXADO + DEBOUNCE 80MS)
-         */
-        function setupEventListeners() {
-            const searchInput = document.getElementById('search-input');
-            const clearBtn = document.getElementById('clear-search-btn');
-
-            searchInput.addEventListener('input', (e) => {
-                const query = e.target.value.trim();
-                clearBtn.classList.toggle('hidden', query.length === 0);
-
-                if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
-
-                if (!query) {
-                    document.getElementById('search-results-dropdown').classList.add('hidden');
-                    document.getElementById('results-count').textContent = '';
-                    return;
-                }
-
-                // Coincidencia exacta inmediata (ideal para escáner de códigos)
-                const upperQ = query.toUpperCase();
-                const exactHit = indexByEan.get(query) || indexByCode.get(upperQ) || indexByKey.get(upperQ);
-                if (exactHit) {
-                    selectProduct(exactHit, true);
-                    document.getElementById('search-results-dropdown').classList.add('hidden');
-                    document.getElementById('results-count').textContent = 'Coincidencia exacta';
-                    return;
-                }
-
-                searchDebounceTimer = setTimeout(() => {
-                    performPartialSearch(query, false);
-                }, 80);
-            });
-
-            searchInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
-                    const query = searchInput.value.trim();
-                    if (!query) return;
-
-                    const upperQ = query.toUpperCase();
-                    const exactHit = indexByEan.get(query) || indexByCode.get(upperQ) || indexByKey.get(upperQ);
-                    if (exactHit) {
-                        selectProduct(exactHit, true);
-                        document.getElementById('search-results-dropdown').classList.add('hidden');
-                    } else {
-                        performPartialSearch(query, true);
-                    }
-                    searchInput.select();
-                } else if (e.key === 'Escape') {
-                    clearSearch();
-                }
-            });
-
-            document.addEventListener('keydown', (e) => {
-                if (!document.getElementById('label-modal').classList.contains('hidden')) {
-                    if (e.key === 'Escape') closeLabelModal();
-                    return;
-                }
-
-                if ((e.key === '/' && document.activeElement !== searchInput) || e.key === 'F2') {
-                    e.preventDefault();
-                    focusSearchInput();
-                } else if (e.key === 'Escape') {
-                    clearSearch();
-                }
-            });
-        }
-
-        function performPartialSearch(rawQuery, autoSelectFirst = false) {
-            const dropdown = document.getElementById('search-results-dropdown');
-            const countLabel = document.getElementById('results-count');
-
-            if (catalogData.length === 0) {
-                countLabel.textContent = 'Catálogo vacío';
-                return;
-            }
-
-            const terms = rawQuery.toLowerCase().split(/\s+/).filter(Boolean);
-            const matches = [];
-
-            for (let i = 0; i < catalogData.length; i++) {
-                const item = catalogData[i];
-                const haystack = `${item.code} ${item.key} ${item.ean} ${item.desc} ${item.brand} ${item.familyDesc}`.toLowerCase();
-                let allMatch = true;
-                for (let t = 0; t < terms.length; t++) {
-                    if (!haystack.includes(terms[t])) {
-                        allMatch = false;
-                        break;
-                    }
-                }
-                if (allMatch) {
-                    matches.push(item);
-                }
-            }
-
-            countLabel.textContent = `${matches.length.toLocaleString()} coincidencia${matches.length === 1 ? '' : 's'}`;
-
-            if (matches.length === 0) {
-                dropdown.innerHTML = `<div class="p-4 text-center text-sm text-slate-400">Sin resultados para "<span class="text-white font-bold">${escapeHTML(rawQuery)}</span>"</div>`;
-                dropdown.classList.remove('hidden');
-                return;
-            }
-
-            if (matches.length === 1 || autoSelectFirst) {
-                selectProduct(matches[0], true);
-                dropdown.classList.add('hidden');
-                return;
-            }
-
-            const top50 = matches.slice(0, 50);
-            dropdown.innerHTML = top50.map((item) => {
-                const priceToShow = priceViewMode === 'iva' ? item.pubCon : item.pubSin;
-                return `
-                    <button onclick="selectProductById(${item.id})" class="w-full text-left px-4 py-3 hover:bg-slate-800/90 transition flex items-center justify-between gap-3 group">
-                        <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-2 mb-0.5">
-                                <span class="font-mono text-xs font-extrabold bg-slate-800 text-white px-2 py-0.5 rounded">${escapeHTML(item.code)}</span>
-                                <span class="font-mono text-xs font-bold text-truper-400">${escapeHTML(item.key)}</span>
-                                <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">${escapeHTML(item.brand)}</span>
-                                ${item.highRotation ? `<span class="text-[10px] font-bold text-amber-400">★ Alta Rot.</span>` : ''}
-                            </div>
-                            <p class="text-sm text-slate-200 truncate group-hover:text-white">${escapeHTML(item.desc)}</p>
-                        </div>
-                        <div class="text-right shrink-0">
-                            <span class="font-mono font-extrabold text-sm text-truper-400 block">${formatCurrency(priceToShow)}</span>
-                            <span class="text-[10px] text-slate-500">Master: ${item.master} | Caja: ${item.box}</span>
-                        </div>
-                    </button>
-                `;
-            }).join('');
-
-            dropdown.classList.remove('hidden');
-        }
-
-        function selectProductById(id) {
-            const found = catalogData[id];
-            if (found) {
-                selectProduct(found, true);
-                document.getElementById('search-results-dropdown').classList.add('hidden');
-                focusSearchInput();
-            }
-        }
-
-        /**
-         * RENDERIZADO DE LA FICHA COMPLETA DEL PRODUCTO
-         */
-        function selectProduct(product, addToHistoryFlag = true) {
-            currentProduct = product;
-
-            document.getElementById('empty-state').classList.add('hidden');
-            document.getElementById('product-card').classList.remove('hidden');
-
-            const brandEl = document.getElementById('prod-brand');
-            brandEl.textContent = product.brand || 'TRUPER';
-            brandEl.className = `px-3 py-1 rounded-lg text-xs font-extrabold uppercase tracking-wider shadow-sm ${getBrandBadgeClass(product.brand)}`;
-
-            const rotEl = document.getElementById('prod-high-rotation');
-            rotEl.classList.toggle('hidden', !product.highRotation);
-
-            document.getElementById('prod-unit').textContent = product.unit || 'Pieza';
-            document.getElementById('prod-family').textContent = product.family || 'N/A';
-            document.getElementById('prod-family-desc').textContent = product.familyDesc || 'General';
-            document.getElementById('prod-margin-code').textContent = product.marginCode || 'N/A';
-
-            document.getElementById('prod-code').textContent = product.code || 'N/A';
-            document.getElementById('prod-key').textContent = product.key || 'N/A';
-            document.getElementById('prod-ean').textContent = product.ean || 'Sin EAN';
-            document.getElementById('prod-desc').textContent = product.desc;
-
-            document.getElementById('prod-box').textContent = product.box || 1;
-            document.getElementById('prod-master').textContent = product.master || 1;
-            document.getElementById('prod-weight').textContent = product.weight ? product.weight.toFixed(2) : '0.00';
-            document.getElementById('prod-volume').textContent = product.volume ? product.volume.toLocaleString('es-MX', { maximumFractionDigits: 1 }) : '0';
-
-            document.getElementById('prod-sat-code').textContent = product.satCode || 'N/A';
-            document.getElementById('prod-sat-desc').textContent = product.satDesc || 'Sin descripción SAT';
-
-            renderProductPrices(product);
-            renderBarcode(product.ean || product.code);
-
-            if (addToHistoryFlag) addToHistory(product);
-        }
-
-        function getBrandBadgeClass(brand) {
-            const b = String(brand || '').toUpperCase();
-            if (b.includes('PRETUL')) return 'bg-yellow-500 text-slate-950';
-            if (b.includes('VOLTECK')) return 'bg-sky-600 text-white';
-            if (b.includes('FOSET')) return 'bg-cyan-600 text-white';
-            if (b.includes('HERMEX')) return 'bg-red-600 text-white';
-            if (b.includes('FIERO')) return 'bg-emerald-600 text-white';
-            if (b.includes('KLINTEK')) return 'bg-teal-600 text-white';
-            if (b.includes('EXPERT')) return 'bg-slate-200 text-slate-950';
-            return 'bg-truper-500 text-white';
-        }
-
-        function renderProductPrices(p) {
-            const isIva = (priceViewMode === 'iva');
-
-            document.getElementById('main-price-title').textContent = isIva ? 'Precio Público Neto' : 'Precio Público Sin IVA';
-            const badge = document.getElementById('main-price-badge');
-            badge.textContent = isIva ? 'CON IVA' : 'SIN IVA';
-            badge.className = isIva
-                ? 'bg-truper-500 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full'
-                : 'bg-slate-700 text-slate-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full';
-
-            document.getElementById('prod-pub-main').textContent = formatCurrency(isIva ? p.pubCon : p.pubSin);
-            document.getElementById('sub-price-label').textContent = isIva ? 'Precio Público sin IVA:' : 'Precio Público con IVA:';
-            document.getElementById('prod-pub-sub').textContent = formatCurrency(isIva ? p.pubSin : p.pubCon);
-
-            document.getElementById('prod-mmay-main').textContent = formatCurrency(isIva ? p.mmayCon : p.mmaySin);
-            document.getElementById('lbl-mmay-sub').textContent = isIva ? 'Sin IVA:' : 'Con IVA:';
-            document.getElementById('prod-mmay-sub').textContent = formatCurrency(isIva ? p.mmaySin : p.mmayCon);
-
-            document.getElementById('prod-may-main').textContent = formatCurrency(isIva ? p.mayCon : p.maySin);
-            document.getElementById('lbl-may-sub').textContent = isIva ? 'Sin IVA:' : 'Con IVA:';
-            document.getElementById('prod-may-sub').textContent = formatCurrency(isIva ? p.maySin : p.mayCon);
-
-            document.getElementById('prod-dist-main').textContent = formatCurrency(isIva ? p.distCon : p.distSin);
-            document.getElementById('lbl-dist-sub').textContent = isIva ? 'Sin IVA:' : 'Con IVA:';
-            document.getElementById('prod-dist-sub').textContent = formatCurrency(isIva ? p.distSin : p.distCon);
-
-            document.getElementById('prod-min-sale').textContent = formatCurrency(p.minVenta);
-
-            const boxQty = p.box > 0 ? p.box : 1;
-            const masterQty = p.master > 0 ? p.master : 1;
-            document.getElementById('calc-box-qty').textContent = boxQty;
-            document.getElementById('calc-box-total').textContent = formatCurrency(p.pubCon * boxQty);
-            document.getElementById('calc-master-qty').textContent = masterQty;
-            document.getElementById('calc-master-total').textContent = formatCurrency(p.pubCon * masterQty);
-        }
-
-        function setPriceViewMode(mode) {
-            if (!mode) {
-                priceViewMode = (priceViewMode === 'iva') ? 'base' : 'iva';
-            } else {
-                priceViewMode = mode;
-            }
-            localStorage.setItem('truper_price_view', priceViewMode);
-            applyPriceViewButtons();
-            if (currentProduct) renderProductPrices(currentProduct);
-            renderHistory();
-        }
-
-        function togglePriceViewMode() {
-            setPriceViewMode();
-        }
-
-        function applyPriceViewButtons() {
-            const btnIva = document.getElementById('btn-view-iva');
-            const btnBase = document.getElementById('btn-view-base');
-            const mobileLabel = document.getElementById('mobile-view-label');
-
-            if (priceViewMode === 'iva') {
-                btnIva.className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-truper-500 text-white shadow';
-                btnBase.className = 'px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white';
-                if (mobileLabel) mobileLabel.textContent = 'Con IVA';
-            } else {
-                btnBase.className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-truper-500 text-white shadow';
-                btnIva.className = 'px-2.5 py-1.5 rounded-lg font-semibold transition text-slate-400 hover:text-white';
-                if (mobileLabel) mobileLabel.textContent = 'Sin IVA';
-            }
-        }
-
-        function renderBarcode(codeValue, targetSelector = '#barcode-svg') {
-            const svgEl = document.querySelector(targetSelector);
-            const fallbackMsg = document.getElementById('barcode-fallback-msg');
-
-            if (!codeValue || codeValue === 'N/A' || codeValue === 'Sin EAN') {
-                if (svgEl) svgEl.classList.add('hidden');
-                if (targetSelector === '#barcode-svg' && fallbackMsg) fallbackMsg.classList.remove('hidden');
-                return;
-            }
-
-            try {
-                if (svgEl) svgEl.classList.remove('hidden');
-                if (targetSelector === '#barcode-svg' && fallbackMsg) fallbackMsg.classList.add('hidden');
-
-                const isEAN13 = /^\d{13}$/.test(codeValue);
-                JsBarcode(targetSelector, codeValue, {
-                    format: isEAN13 ? 'EAN13' : 'CODE128',
-                    lineColor: '#090d16',
-                    width: targetSelector === '#barcode-svg' ? 2 : 1.5,
-                    height: targetSelector === '#barcode-svg' ? 62 : 38,
-                    displayValue: true,
-                    font: 'JetBrains Mono',
-                    fontSize: targetSelector === '#barcode-svg' ? 14 : 11,
-                    margin: 2
-                });
-            } catch (e) {
-                try {
-                    JsBarcode(targetSelector, codeValue, {
-                        format: 'CODE128',
-                        lineColor: '#090d16',
-                        width: targetSelector === '#barcode-svg' ? 2 : 1.5,
-                        height: targetSelector === '#barcode-svg' ? 62 : 38,
-                        displayValue: true,
-                        font: 'JetBrains Mono',
-                        fontSize: targetSelector === '#barcode-svg' ? 14 : 11,
-                        margin: 2
-                    });
-                } catch (err2) {
-                    if (svgEl) svgEl.classList.add('hidden');
-                    if (targetSelector === '#barcode-svg' && fallbackMsg) fallbackMsg.classList.remove('hidden');
-                }
-            }
-        }
-
-        /**
-         * VISTA PREVIA DE ETIQUETA
-         */
-        function openLabelModal() {
-            if (!currentProduct) return;
-            document.getElementById('lbl-brand').textContent = currentProduct.brand || 'TRUPER';
-            document.getElementById('lbl-code-key').textContent = `${currentProduct.code} • ${currentProduct.key}`;
-            document.getElementById('lbl-desc').textContent = currentProduct.desc;
-            document.getElementById('lbl-unit').textContent = `Precio Neto / ${currentProduct.unit || 'Pieza'}`;
-            document.getElementById('lbl-price').textContent = formatCurrency(currentProduct.pubCon);
-            renderBarcode(currentProduct.ean || currentProduct.code, '#lbl-barcode-svg');
-            document.getElementById('label-modal').classList.remove('hidden');
-        }
-
-        function closeLabelModal() {
-            document.getElementById('label-modal').classList.add('hidden');
-            focusSearchInput();
-        }
-
-        /**
-         * HISTORIAL RECIENTE
-         */
-        function addToHistory(product) {
-            recentHistory = recentHistory.filter(p => p.code !== product.code);
-            recentHistory.unshift(product);
-            if (recentHistory.length > 15) recentHistory.pop();
-            localStorage.setItem('truper_recent_history', JSON.stringify(recentHistory));
-            renderHistory();
-        }
-
-        function renderHistory() {
-            const listEl = document.getElementById('history-list');
-            const btnExport = document.getElementById('btn-export-history');
-            const btnClear = document.getElementById('btn-clear-history');
-
-            if (recentHistory.length === 0) {
-                btnExport.classList.add('hidden');
-                btnClear.classList.add('hidden');
-                listEl.innerHTML = `<div class="text-center py-8 px-4"><p class="text-xs text-slate-500">Aquí aparecerán tus últimos productos escaneados o buscados para volver a verlos en un clic.</p></div>`;
-                return;
-            }
-
-            btnExport.classList.remove('hidden');
-            btnClear.classList.remove('hidden');
-
-            listEl.innerHTML = recentHistory.map((item, idx) => {
-                const price = priceViewMode === 'iva' ? item.pubCon : item.pubSin;
-                return `
-                    <button onclick="selectFromHistory(${idx})" class="w-full text-left bg-slate-950/90 hover:bg-slate-800 border border-slate-800 hover:border-slate-700 rounded-xl p-3 transition group">
-                        <div class="flex items-center justify-between gap-2 mb-1">
-                            <div class="flex items-center gap-1.5">
-                                <span class="font-mono text-xs font-extrabold text-white">${escapeHTML(item.code)}</span>
-                                <span class="font-mono text-[11px] font-bold text-truper-400">${escapeHTML(item.key)}</span>
-                            </div>
-                            <span class="font-mono text-xs font-extrabold text-emerald-400">${formatCurrency(price)}</span>
-                        </div>
-                        <p class="text-xs text-slate-400 group-hover:text-slate-200 line-clamp-2 leading-snug">${escapeHTML(item.desc)}</p>
-                    </button>
-                `;
-            }).join('');
-        }
-
-        function selectFromHistory(idx) {
-            if (recentHistory[idx]) selectProduct(recentHistory[idx], false);
-        }
-
-        function clearHistory() {
-            recentHistory = [];
-            localStorage.removeItem('truper_recent_history');
-            renderHistory();
-            showToast('Historial limpio', 'info');
-        }
-
-        function exportHistoryCSV() {
-            if (recentHistory.length === 0) return;
-            const headers = ['Codigo', 'Clave', 'EAN', 'Marca', 'Descripcion', 'Unidad', 'Caja', 'Master', 'Publico_Con_IVA', 'Mayoreo_Con_IVA', 'Codigo_SAT'];
-            const rows = recentHistory.map(p => [
-                `"${p.code}"`, `"${p.key}"`, `"${p.ean}"`, `"${p.brand}"`,
-                `"${p.desc.replace(/"/g, '""')}"`, `"${p.unit}"`, p.box, p.master,
-                p.pubCon.toFixed(2), p.mayCon.toFixed(2), `"${p.satCode}"`
-            ]);
-            const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-            const link = document.createElement('a');
-            link.setAttribute('href', encodeURI(csvContent));
-            link.setAttribute('download', `etiquetas_truper_${new Date().toISOString().slice(0,10)}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            showToast('Archivo CSV descargado para etiquetado', 'success');
-        }
-
-        /**
-         * UTILIDADES
-         */
-        function copyToClipboard(text, label) {
-            if (!text || text === 'N/A' || text === 'Sin EAN') return;
-            const temp = document.createElement('textarea');
-            temp.value = text;
-            temp.style.position = 'fixed';
-            temp.style.opacity = '0';
-            document.body.appendChild(temp);
-            temp.select();
-            try {
-                document.execCommand('copy');
-                showToast(`${label} copiado: ${text}`, 'success');
-            } catch (e) {
-                showToast('No se pudo copiar', 'error');
-            }
-            document.body.removeChild(temp);
-        }
-
-        function copyText(elId, label) {
-            copyToClipboard(document.getElementById(elId).textContent.trim(), label);
-        }
-
-        function copyPrice(elId, label) {
-            const raw = document.getElementById(elId).textContent.trim().replace(/[$,]/g, '');
-            copyToClipboard(raw, label);
-        }
-
-        function copyFullSummary() {
-            if (!currentProduct) return;
-            const p = currentProduct;
-            const txt = `Cód: ${p.code} | Clave: ${p.key} | EAN: ${p.ean} | ${p.desc} | Público Neto: ${formatCurrency(p.pubCon)} | Caja: ${p.box} | Master: ${p.master}`;
-            copyToClipboard(txt, 'Ficha completa');
-        }
-
-        function clearSearch() {
-            const input = document.getElementById('search-input');
-            input.value = '';
-            document.getElementById('clear-search-btn').classList.add('hidden');
-            document.getElementById('search-results-dropdown').classList.add('hidden');
-            document.getElementById('results-count').textContent = '';
-            input.focus();
-        }
-
-        function focusSearchInput() {
-            const input = document.getElementById('search-input');
-            input.focus();
-            input.select();
-        }
-
-        function formatCurrency(num) {
-            return new Intl.NumberFormat('es-MX', {
-                style: 'currency',
-                currency: 'MXN',
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            }).format(num || 0);
-        }
-
-        function escapeHTML(str) {
-            return String(str || '').replace(/[&<>'"]/g, tag => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
-            }[tag]));
-        }
-
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toast-container');
-            const toast = document.createElement('div');
-            const styles = {
-                success: 'bg-emerald-600 text-white border-emerald-500',
-                error: 'bg-red-600 text-white border-red-500',
-                info: 'bg-slate-800 text-slate-100 border-slate-700'
-            };
-            const icons = {
-                success: 'ph-check-circle',
-                error: 'ph-warning-circle',
-                info: 'ph-info'
-            };
-            toast.className = `${styles[type]} border px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
-            toast.innerHTML = `<i class="ph-bold ${icons[type]} text-lg shrink-0"></i><span>${escapeHTML(message)}</span>`;
-            container.appendChild(toast);
-            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => toast.remove(), 300);
-            }, 3000);
-        }
-    </script>
+      });
+    }
+
+    // Iniciar carga
+    loadCatalog();
+  </script>
 </body>
 </html>
