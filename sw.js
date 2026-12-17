@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chaksaay-truper-v1';
+const CACHE_NAME = 'chaksaay-truper-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
