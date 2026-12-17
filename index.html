@@ -1,4 +1,13 @@
 <!DOCTYPE html>
+<!--
+  CHANGELOG / GUÍA PARA COMMIT (GitHub Copilot):
+  Título sugerido: UI: Buscador desplegable estilo Google, sin emojis y optimización de rendimiento
+  Cambios realizados:
+  - Se reemplazó la columna lateral de "Coincidencias encontradas" por un dropdown de sugerencias estilo Google debajo de la barra de búsqueda (navegable con flechas arriba/abajo y Enter).
+  - La ficha del producto ahora ocupa el 100% del ancho disponible en PC y móvil.
+  - Se eliminaron todos los emojis de la interfaz y el texto innecesario "Escaneo directo (Odoo PdV)".
+  - Optimización de rendimiento en PC: límite de 12 sugerencias en DOM, debounce de 120ms en el buscador y reducción de repintados CSS.
+-->
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -41,16 +50,15 @@
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "JetBrains Mono", monospace; }
     .hidden { display: none !important; }
 
-    /* Header compacto */
     header {
-      background: rgba(15, 23, 42, 0.96);
+      background: #0f172a;
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
-      z-index: 30;
+      z-index: 40;
     }
     .header-inner {
-      max-width: 1280px;
+      max-width: 1120px;
       margin: 0 auto;
       padding: 8px 14px;
       display: flex;
@@ -80,26 +88,59 @@
     .btn-danger { background: rgba(127,29,29,0.5); border-color: rgba(153,27,27,0.7); color: #fca5a5; }
     .pill-count { background: var(--orange); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 999px; }
 
-    /* Search Section compacto */
-    .container { max-width: 1280px; width: 100%; margin: 0 auto; padding: 10px 14px; }
-    .search-wrap { position: relative; }
+    .container { max-width: 1120px; width: 100%; margin: 0 auto; padding: 10px 14px; }
+
+    /* Buscador estilo Google con sugerencias flotantes */
+    .search-wrap { position: relative; z-index: 30; }
     .search-input {
       width: 100%;
       background: var(--panel);
       border: 2px solid var(--border-light);
-      border-radius: 10px;
-      padding: 11px 64px 11px 40px;
+      border-radius: 12px;
+      padding: 12px 64px 12px 16px;
       font-size: 15px;
       color: #fff;
       outline: none;
     }
     .search-input:focus { border-color: #f97316; }
-    .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #f97316; pointer-events: none; font-size: 16px; }
+    .search-input.open { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: var(--border); }
     .clear-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: #1e293b; border: none; color: #cbd5e1; font-size: 11px; font-weight: 600; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+
+    .suggestions-box {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      background: #0f172a;
+      border: 2px solid #f97316;
+      border-top: none;
+      border-bottom-left-radius: 12px;
+      border-bottom-right-radius: 12px;
+      max-height: 360px;
+      overflow-y: auto;
+      z-index: 35;
+    }
+    .sug-item {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .sug-item:last-child { border-bottom: none; }
+    .sug-item:hover, .sug-item.active { background: #1e293b; }
+    .sug-left { min-width: 0; flex: 1; }
+    .sug-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .tag-brand { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: #1e293b; color: #fb923c; border: 1px solid #334155; }
+    .sug-desc { font-size: 12px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .sug-price { font-size: 14px; font-weight: 800; color: #fff; white-space: nowrap; }
+    .sug-empty { padding: 14px; text-align: center; font-size: 12px; color: var(--muted); }
 
     .filters-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
     .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .chip { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: rgba(15,23,42,0.8); color: var(--muted); cursor: pointer; }
+    .chip { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; }
     .chip:hover { color: #fff; }
     .chip.active { background: var(--orange); border-color: #f97316; color: #fff; }
     .chip.active-rot { background: rgba(245,158,11,0.2); border-color: #fbbf24; color: #fcd34d; }
@@ -107,38 +148,10 @@
     @media (min-width: 900px) { .hint { display: block; } }
     kbd { background: #1e293b; color: #cbd5e1; padding: 1px 4px; border-radius: 4px; font-size: 10px; }
 
-    /* Grid Layout */
-    main { flex: 1; display: grid; grid-template-columns: 1fr; gap: 14px; }
-    .col-results { order: 2; }
-    .col-detail { order: 1; }
-
-    @media (min-width: 1024px) {
-      main { grid-template-columns: 4fr 8fr; }
-      .col-results { order: 1; }
-      .col-detail { order: 2; }
-    }
-
-    .results-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; padding: 0 2px; }
-    .results-list { display: flex; flex-direction: column; gap: 6px; max-height: 68vh; overflow-y: auto; padding-right: 4px; }
-    .result-card {
-      background: rgba(15,23,42,0.75);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      cursor: pointer;
-    }
-    .result-card:hover { border-color: var(--border-light); }
-    .result-card.selected { background: rgba(30,41,59,0.9); border-color: #f97316; }
-    .rc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .rc-tags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .tag-brand { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: #1e293b; color: #fb923c; }
-    .rc-price { font-size: 14px; font-weight: 800; color: #fff; }
-    .rc-desc { font-size: 12px; color: #cbd5e1; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    /* Detail Card con Precio HERO */
+    /* Contenido principal a ancho completo */
+    main { flex: 1; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-    .empty-state { min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(15,23,42,0.6); }
-    @media (min-width: 1024px) { .empty-state { min-height: 360px; } }
+    .empty-state { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 
     .hero-top {
       display: flex;
@@ -150,13 +163,13 @@
       padding-bottom: 14px;
       margin-bottom: 14px;
     }
-    .hero-info { flex: 1; min-width: 210px; }
+    .hero-info { flex: 1; min-width: 220px; }
     .hero-price-box {
-      background: linear-gradient(135deg, rgba(234,88,12,0.28), rgba(124,45,18,0.18));
+      background: rgba(234,88,12,0.18);
       border: 2px solid #f97316;
       border-radius: 12px;
-      padding: 10px 16px;
-      min-width: 160px;
+      padding: 10px 18px;
+      min-width: 170px;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -167,13 +180,13 @@
       .hero-price-box { width: 100%; align-items: flex-start; text-align: left; }
     }
     .hero-price-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #fdba74; }
-    .hero-price-val { font-size: 32px; font-weight: 900; color: #fff; line-height: 1.05; margin-top: 2px; }
+    .hero-price-val { font-size: 34px; font-weight: 900; color: #fff; line-height: 1.05; margin-top: 2px; }
     .hero-price-sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
 
     .badge-orange { background: var(--orange); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; }
     .badge-dark { background: #1e293b; color: #e2e8f0; border: 1px solid var(--border-light); font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 5px; }
     .badge-rot { background: rgba(245,158,11,0.2); color: #fcd34d; border: 1px solid rgba(245,158,11,0.3); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; }
-    .detail-title { font-size: 18px; font-weight: 700; color: #fff; margin-top: 6px; line-height: 1.25; }
+    .detail-title { font-size: 19px; font-weight: 700; color: #fff; margin-top: 6px; line-height: 1.25; }
     .family-row { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .link-btn { background: none; border: none; color: #fb923c; font-weight: 600; font-size: 12px; text-decoration: underline; cursor: pointer; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -181,11 +194,11 @@
     .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
     .prices-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; margin-bottom: 14px; }
     @media (min-width: 640px) { .prices-grid { grid-template-columns: repeat(4, 1fr); } }
-    .price-box { background: rgba(2,6,23,0.85); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .price-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
     .pb-label { font-size: 11px; color: var(--muted); }
     .pb-val { font-size: 17px; font-weight: 700; margin-top: 2px; }
 
-    .subpanel { background: rgba(2,6,23,0.85); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .subpanel { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
     .calc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
     @media (min-width: 640px) { .calc-grid { grid-template-columns: repeat(4, 1fr); } }
     .calc-box { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; }
@@ -196,13 +209,12 @@
 
     .barcode-box { background: #fff; border-radius: 8px; padding: 8px; margin-top: 8px; display: flex; justify-content: center; overflow: hidden; }
 
-    /* Productos relacionados */
-    .related-wrap { margin-top: 12px; background: rgba(15,23,42,0.65); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+    .related-wrap { margin-top: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
     .related-grid { display: grid; grid-template-columns: repeat(1, 1fr); gap: 8px; margin-top: 8px; }
     @media (min-width: 600px) { .related-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (min-width: 1100px) { .related-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (min-width: 960px) { .related-grid { grid-template-columns: repeat(3, 1fr); } }
     .rel-card {
-      background: rgba(2,6,23,0.85);
+      background: var(--panel-2);
       border: 1px solid var(--border);
       border-radius: 9px;
       padding: 8px 10px;
@@ -214,7 +226,7 @@
     }
     .rel-card:hover { border-color: #f97316; }
 
-    .history-wrap { margin-top: 12px; background: rgba(15,23,42,0.6); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+    .history-wrap { margin-top: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
     .history-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
     /* Modal */
@@ -265,17 +277,16 @@
           <button id="btn-iva-off" class="toggle-btn" onclick="setIvaMode(false)">Sin IVA</button>
         </div>
         <button class="btn" onclick="openQueueModal()">
-          <span>🏷️ Cola</span>
+          <span>Cola</span>
           <span id="queue-count" class="pill-count">0</span>
         </button>
-        <button class="btn" onclick="loadCatalog(true)">🔄 Actualizar</button>
+        <button class="btn" onclick="loadCatalog(true)">Actualizar</button>
       </div>
     </div>
   </header>
 
   <section class="container" style="padding-bottom:4px;">
-    <div class="search-wrap">
-      <span class="search-icon">🔍</span>
+    <div class="search-wrap" id="search-wrap">
       <input
         id="search-input"
         class="search-input"
@@ -285,11 +296,12 @@
         placeholder="Escanea EAN o escribe Código (100048), Clave (PET-15X) o Descripción..."
       />
       <button id="clear-btn" class="clear-btn hidden" onclick="clearSearch()">ESC</button>
+      <div id="suggestions-box" class="suggestions-box hidden"></div>
     </div>
 
     <div class="filters-bar">
       <div class="chips" id="brand-chips">
-        <button id="chip-rotacion" class="chip" onclick="toggleHighRotation()">★ Alta Rotación</button>
+        <button id="chip-rotacion" class="chip" onclick="toggleHighRotation()">Alta Rotación</button>
         <span style="color:#334155;">|</span>
         <button class="chip brand-chip" data-brand="TRUPER" onclick="toggleBrandFilter('TRUPER')">TRUPER</button>
         <button class="chip brand-chip" data-brand="PRETUL" onclick="toggleBrandFilter('PRETUL')">PRETUL</button>
@@ -300,173 +312,158 @@
         <button class="chip brand-chip" data-brand="KLINTEK" onclick="toggleBrandFilter('KLINTEK')">KLINTEK</button>
       </div>
       <div class="hint">
-        ⚡ Escaneo directo (Odoo PdV) · <kbd>/</kbd> buscar · <kbd>ESC</kbd> limpiar
+        <kbd>/</kbd> buscar · <kbd>ESC</kbd> limpiar
       </div>
     </div>
   </section>
 
   <main class="container">
-    <!-- Resultados -->
-    <div class="col-results">
-      <div class="results-head">
-        <span id="results-label">Resultados</span>
-        <span id="results-count" class="mono">0</span>
-      </div>
-      <div id="results-list" class="results-list"></div>
+    <div id="detail-empty" class="card empty-state">
+      <h2 style="font-size:15px;color:#e2e8f0;">Listo para escanear o buscar</h2>
+      <p style="font-size:12px;color:#94a3b8;max-width:380px;margin-top:4px;">
+        Escribe un código, clave o descripción y selecciona una sugerencia para ver el precio y sus datos.
+      </p>
     </div>
 
-    <!-- Ficha Detallada -->
-    <div class="col-detail">
-      <div id="detail-empty" class="card empty-state">
-        <div style="font-size:32px;margin-bottom:6px;">📦</div>
-        <h2 style="font-size:15px;color:#e2e8f0;">Listo para escanear o buscar</h2>
-        <p style="font-size:12px;color:#94a3b8;max-width:360px;margin-top:4px;">
-          El precio público aparecerá destacado aquí arriba al instante.
-        </p>
+    <div id="detail-card" class="card hidden">
+      <div class="hero-top">
+        <div class="hero-info">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <span id="det-marca" class="badge-orange">TRUPER</span>
+            <span id="det-codigo" class="badge-dark mono">-</span>
+            <span id="det-clave" class="badge-dark mono" style="color:#fb923c;">-</span>
+            <span id="det-rotacion" class="badge-rot hidden">ALTA ROTACIÓN</span>
+          </div>
+          <h2 id="det-desc" class="detail-title">Descripción del producto</h2>
+          <div class="family-row">
+            <span>Familia: <strong id="det-familia" style="color:#cbd5e1;">-</strong></span>
+            <button id="btn-ver-familia" class="link-btn hidden" onclick="filterByCurrentFamily()">Ver toda la familia</button>
+          </div>
+          <div class="hero-actions">
+            <button class="btn" onclick="addCurrentToQueue()">+ Cola Etiqueta</button>
+            <button class="btn btn-primary" onclick="openSinglePrintModal()">Imprimir Etiqueta</button>
+          </div>
+        </div>
+
+        <div class="hero-price-box">
+          <span id="hero-price-label" class="hero-price-label">Público Neto (c/IVA)</span>
+          <div id="price-publico" class="hero-price-val mono">$0.00</div>
+          <span id="price-publico-unit" class="hero-price-sub">Unidad: PZA</span>
+        </div>
       </div>
 
-      <div id="detail-card" class="card hidden">
-        <div class="hero-top">
-          <div class="hero-info">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-              <span id="det-marca" class="badge-orange">TRUPER</span>
-              <span id="det-codigo" class="badge-dark mono">-</span>
-              <span id="det-clave" class="badge-dark mono" style="color:#fb923c;">-</span>
-              <span id="det-rotacion" class="badge-rot hidden">★ ALTA ROTACIÓN</span>
-            </div>
-            <h2 id="det-desc" class="detail-title">Descripción del producto</h2>
-            <div class="family-row">
-              <span>Familia: <strong id="det-familia" style="color:#cbd5e1;">-</strong></span>
-              <button id="btn-ver-familia" class="link-btn hidden" onclick="filterByCurrentFamily()">Ver toda la familia →</button>
-            </div>
-            <div class="hero-actions">
-              <button class="btn" onclick="addCurrentToQueue()">➕ Cola Etiqueta</button>
-              <button class="btn btn-primary" onclick="openSinglePrintModal()">🖨️ Imprimir Etiqueta</button>
-            </div>
-          </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="section-title">Otros Precios <span id="iva-tag" style="color:#fb923c;">(Neto con IVA 16%)</span></span>
+        <span id="det-margen-code" class="mono" style="font-size:11px;color:#94a3b8;"></span>
+      </div>
 
-          <div class="hero-price-box">
-            <span id="hero-price-label" class="hero-price-label">Público Neto (c/IVA)</span>
-            <div id="price-publico" class="hero-price-val mono">$0.00</div>
-            <span id="price-publico-unit" class="hero-price-sub">Unidad: PZA</span>
+      <div class="prices-grid">
+        <div class="price-box">
+          <div class="pb-label">Medio Mayoreo</div>
+          <div id="price-medio" class="pb-val mono">$0.00</div>
+        </div>
+        <div class="price-box">
+          <div class="pb-label">Mayoreo</div>
+          <div id="price-mayoreo" class="pb-val mono">$0.00</div>
+        </div>
+        <div class="price-box">
+          <div class="pb-label">Distribuidor</div>
+          <div id="price-dist" class="pb-val mono" style="color:#34d399;">$0.00</div>
+        </div>
+        <div class="price-box">
+          <div class="pb-label">Mínimo Venta</div>
+          <div id="price-min" class="pb-val mono" style="color:#fbbf24;">$0.00</div>
+        </div>
+      </div>
+
+      <div class="subpanel">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          <span style="font-size:12px;font-weight:700;color:#34d399;">Calculadora de Utilidad Real <span style="font-weight:400;color:#94a3b8;">(sobre Precio Distribuidor)</span></span>
+          <div style="display:flex;align-items:center;gap:6px;font-size:12px;">
+            <label for="dist-discount" style="color:#94a3b8;">Tu Desc. Dist (%):</label>
+            <input id="dist-discount" class="input-sm mono" type="number" step="0.5" min="0" max="80" value="0" onchange="saveDiscountAndRecalc()" oninput="saveDiscountAndRecalc()" />
           </div>
         </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="section-title">Otros Precios <span id="iva-tag" style="color:#fb923c;">(Neto con IVA 16%)</span></span>
-          <span id="det-margen-code" class="mono" style="font-size:11px;color:#94a3b8;"></span>
-        </div>
-
-        <div class="prices-grid">
-          <div class="price-box">
-            <div class="pb-label">Medio Mayoreo</div>
-            <div id="price-medio" class="pb-val mono">$0.00</div>
+        <div class="calc-grid">
+          <div class="calc-box">
+            <div style="font-size:11px;color:#94a3b8;">Tu Costo Real</div>
+            <div id="calc-costo-real" class="mono" style="font-weight:700;font-size:14px;margin-top:2px;">$0.00</div>
           </div>
-          <div class="price-box">
-            <div class="pb-label">Mayoreo</div>
-            <div id="price-mayoreo" class="pb-val mono">$0.00</div>
+          <div class="calc-box">
+            <div style="font-size:11px;color:#94a3b8;">Utilidad Público</div>
+            <div id="calc-util-pub" class="mono" style="font-weight:700;font-size:13px;color:#34d399;margin-top:2px;">$0.00 (0%)</div>
           </div>
-          <div class="price-box">
-            <div class="pb-label">Distribuidor</div>
-            <div id="price-dist" class="pb-val mono" style="color:#34d399;">$0.00</div>
+          <div class="calc-box">
+            <div style="font-size:11px;color:#94a3b8;">Utilidad Mayoreo</div>
+            <div id="calc-util-may" class="mono" style="font-weight:700;font-size:13px;color:#38bdf8;margin-top:2px;">$0.00 (0%)</div>
           </div>
-          <div class="price-box">
-            <div class="pb-label">Mínimo Venta</div>
-            <div id="price-min" class="pb-val mono" style="color:#fbbf24;">$0.00</div>
-          </div>
-        </div>
-
-        <div class="subpanel">
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-            <span style="font-size:12px;font-weight:700;color:#34d399;">📊 Calculadora de Utilidad Real <span style="font-weight:400;color:#94a3b8;">(sobre Precio Distribuidor)</span></span>
-            <div style="display:flex;align-items:center;gap:6px;font-size:12px;">
-              <label for="dist-discount" style="color:#94a3b8;">Tu Desc. Dist (%):</label>
-              <input id="dist-discount" class="input-sm mono" type="number" step="0.5" min="0" max="80" value="0" onchange="saveDiscountAndRecalc()" oninput="saveDiscountAndRecalc()" />
-            </div>
-          </div>
-          <div class="calc-grid">
-            <div class="calc-box">
-              <div style="font-size:11px;color:#94a3b8;">Tu Costo Real</div>
-              <div id="calc-costo-real" class="mono" style="font-weight:700;font-size:14px;margin-top:2px;">$0.00</div>
-            </div>
-            <div class="calc-box">
-              <div style="font-size:11px;color:#94a3b8;">Utilidad Público</div>
-              <div id="calc-util-pub" class="mono" style="font-weight:700;font-size:13px;color:#34d399;margin-top:2px;">$0.00 (0%)</div>
-            </div>
-            <div class="calc-box">
-              <div style="font-size:11px;color:#94a3b8;">Utilidad Mayoreo</div>
-              <div id="calc-util-may" class="mono" style="font-weight:700;font-size:13px;color:#38bdf8;margin-top:2px;">$0.00 (0%)</div>
-            </div>
-            <div class="calc-box">
-              <div style="font-size:11px;color:#94a3b8;">Simular Precio:</div>
-              <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
-                <input id="sim-price" class="input-sm mono" type="number" step="0.5" placeholder="0.00" oninput="recalcMarginOnly()" />
-                <span id="sim-result" class="mono" style="font-size:11px;font-weight:700;color:#94a3b8;">-</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="two-col">
-          <div class="subpanel" style="margin-bottom:0;">
-            <div class="section-title" style="margin-bottom:8px;">Logística y Empaques</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
-              <div class="calc-box">
-                <div style="font-size:11px;color:#94a3b8;">Caja Interior</div>
-                <strong id="det-inner" class="mono">1</strong>
-                <div id="det-inner-total" class="mono" style="font-size:11px;color:#fb923c;">$0.00</div>
-              </div>
-              <div class="calc-box">
-                <div style="font-size:11px;color:#94a3b8;">Caja Master</div>
-                <strong id="det-master" class="mono">1</strong>
-                <div id="det-master-total" class="mono" style="font-size:11px;color:#fb923c;">$0.00</div>
-              </div>
-            </div>
-            <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:8px;">
-              <span>Peso: <strong id="det-peso" style="color:#e2e8f0;">-</strong></span>
-              <span>Volumen: <strong id="det-vol" style="color:#e2e8f0;">-</strong></span>
-            </div>
-          </div>
-
-          <div class="subpanel" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <div>
-                <div style="font-size:11px;color:#94a3b8;">Clave SAT (CFDI 4.0)</div>
-                <button onclick="copySatCode()" class="mono" style="background:none;border:none;color:#38bdf8;font-weight:700;font-size:12px;cursor:pointer;padding:2px 0;">
-                  <span id="det-sat">-</span> 📋
-                </button>
-              </div>
-              <span id="det-ean-text" class="mono" style="font-size:12px;color:#94a3b8;">-</span>
-            </div>
-            <div class="barcode-box">
-              <svg id="detail-barcode"></svg>
+          <div class="calc-box">
+            <div style="font-size:11px;color:#94a3b8;">Simular Precio:</div>
+            <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+              <input id="sim-price" class="input-sm mono" type="number" step="0.5" placeholder="0.00" oninput="recalcMarginOnly()" />
+              <span id="sim-result" class="mono" style="font-size:11px;font-weight:700;color:#94a3b8;">-</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Sugerencias de Productos Relacionados -->
-      <div id="related-wrap" class="related-wrap hidden">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="section-title">✨ Productos muy relacionados</span>
-          <span id="related-sub" style="font-size:11px;color:#64748b;">Misma familia o tipo</span>
+      <div class="two-col">
+        <div class="subpanel" style="margin-bottom:0;">
+          <div class="section-title" style="margin-bottom:8px;">Logística y Empaques</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+            <div class="calc-box">
+              <div style="font-size:11px;color:#94a3b8;">Caja Interior</div>
+              <strong id="det-inner" class="mono">1</strong>
+              <div id="det-inner-total" class="mono" style="font-size:11px;color:#fb923c;">$0.00</div>
+            </div>
+            <div class="calc-box">
+              <div style="font-size:11px;color:#94a3b8;">Caja Master</div>
+              <strong id="det-master" class="mono">1</strong>
+              <div id="det-master-total" class="mono" style="font-size:11px;color:#fb923c;">$0.00</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:8px;">
+            <span>Peso: <strong id="det-peso" style="color:#e2e8f0;">-</strong></span>
+            <span>Volumen: <strong id="det-vol" style="color:#e2e8f0;">-</strong></span>
+          </div>
         </div>
-        <div id="related-list" class="related-grid"></div>
-      </div>
 
-      <div class="history-wrap">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span class="section-title">🕒 Consultados Recientemente</span>
-          <button onclick="clearHistory()" style="background:none;border:none;color:#64748b;font-size:11px;cursor:pointer;">Limpiar</button>
+        <div class="subpanel" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-size:11px;color:#94a3b8;">Clave SAT (CFDI 4.0)</div>
+              <button onclick="copySatCode()" class="mono" style="background:none;border:none;color:#38bdf8;font-weight:700;font-size:12px;cursor:pointer;padding:2px 0;">
+                <span id="det-sat">-</span> (Copiar)
+              </button>
+            </div>
+            <span id="det-ean-text" class="mono" style="font-size:12px;color:#94a3b8;">-</span>
+          </div>
+          <div class="barcode-box">
+            <svg id="detail-barcode"></svg>
+          </div>
         </div>
-        <div id="history-list" class="history-list">
-          <span style="font-size:12px;color:#64748b;">Sin historial aún.</span>
-        </div>
+      </div>
+    </div>
+
+    <div id="related-wrap" class="related-wrap hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="section-title">Productos muy relacionados</span>
+        <span id="related-sub" style="font-size:11px;color:#64748b;">Misma familia o tipo</span>
+      </div>
+      <div id="related-list" class="related-grid"></div>
+    </div>
+
+    <div class="history-wrap">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="section-title">Consultados Recientemente</span>
+        <button onclick="clearHistory()" style="background:none;border:none;color:#64748b;font-size:11px;cursor:pointer;">Limpiar</button>
+      </div>
+      <div id="history-list" class="history-list">
+        <span style="font-size:12px;color:#64748b;">Sin historial aún.</span>
       </div>
     </div>
   </main>
 
-  <!-- Modal Impresión -->
   <div id="print-modal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div class="modal-head">
@@ -479,17 +476,17 @@
             <button id="fmt-80mm" class="toggle-btn active" onclick="setPrintFormat('80mm')">Térmica 80mm</button>
             <button id="fmt-std" class="toggle-btn" onclick="setPrintFormat('std')">Estándar</button>
           </div>
-          <button class="btn" onclick="closePrintModal()">✕</button>
+          <button class="btn" onclick="closePrintModal()">Cerrar</button>
         </div>
       </div>
       <div class="modal-body">
         <div id="print-area"></div>
       </div>
       <div class="modal-foot">
-        <button id="btn-clear-queue" class="btn btn-danger hidden" onclick="clearLabelQueue()">🗑️ Vaciar Cola</button>
+        <button id="btn-clear-queue" class="btn btn-danger hidden" onclick="clearLabelQueue()">Vaciar Cola</button>
         <div style="display:flex;gap:8px;margin-left:auto;">
           <button class="btn" onclick="closePrintModal()">Cerrar</button>
-          <button class="btn btn-primary" onclick="window.print()">🖨️ Imprimir Ahora</button>
+          <button class="btn btn-primary" onclick="window.print()">Imprimir Ahora</button>
         </div>
       </div>
     </div>
@@ -516,6 +513,11 @@
     let labelQueue = JSON.parse(localStorage.getItem('truper_label_queue') || '[]');
     let recentHistory = JSON.parse(localStorage.getItem('truper_history') || '[]');
     let printFormat = '80mm';
+    let currentSuggestions = [];
+    let activeSugIndex = -1;
+
+    const searchInput = document.getElementById('search-input');
+    const sugBox = document.getElementById('suggestions-box');
 
     function updateOnlineStatus() {
       document.getElementById('offline-badge').classList.toggle('hidden', navigator.onLine);
@@ -529,15 +531,24 @@
       document.getElementById('dist-discount').value = savedDiscount;
     }
 
-    // FIX: Solo usar "/" como atajo si el usuario NO está escribiendo en un input
+    document.addEventListener('click', (e) => {
+      const wrap = document.getElementById('search-wrap');
+      if (!wrap.contains(e.target)) {
+        hideSuggestions();
+      }
+    });
+
     document.addEventListener('keydown', (e) => {
-      const searchInput = document.getElementById('search-input');
       const printModal = document.getElementById('print-modal');
       const activeTag = document.activeElement ? document.activeElement.tagName : '';
 
       if (e.key === 'Escape') {
         if (!printModal.classList.contains('hidden')) {
           closePrintModal();
+          return;
+        }
+        if (!sugBox.classList.contains('hidden')) {
+          hideSuggestions();
           return;
         }
         clearSearch();
@@ -691,33 +702,47 @@
         dot.className = 'dot ok';
         statusText.textContent = `${catalog.length.toLocaleString('es-MX')} artículos listos`;
         renderHistory();
-        runSearch();
       } catch (err) {
         dot.className = 'dot err';
         statusText.textContent = 'Error al cargar catalogo.csv';
-        document.getElementById('results-list').innerHTML = `
-          <div class="card" style="text-align:center;border-color:#7f1d1d;">
-            <div style="font-size:14px;font-weight:700;color:#fca5a5;">No se pudo leer catalogo.csv</div>
-            <p style="font-size:12px;color:#94a3b8;margin:6px 0 10px;">Verifica que catalogo.csv esté en la raíz del repositorio y presiona Reintentar.</p>
-            <button class="btn btn-primary" onclick="loadCatalog(true)">🔄 Reintentar</button>
-          </div>`;
       }
     }
 
     let searchTimer = null;
-    const searchInput = document.getElementById('search-input');
 
     searchInput.addEventListener('input', () => {
       document.getElementById('clear-btn').classList.toggle('hidden', !searchInput.value);
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => runSearch(false), 80);
+      searchTimer = setTimeout(() => updateSuggestions(false), 120);
+    });
+
+    searchInput.addEventListener('focus', () => {
+      if (searchInput.value.trim() || activeBrand || onlyHighRotation) {
+        updateSuggestions(false);
+      }
     });
 
     searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' && currentSuggestions.length > 0) {
+        e.preventDefault();
+        activeSugIndex = (activeSugIndex + 1) % currentSuggestions.length;
+        highlightSuggestion();
+        return;
+      }
+      if (e.key === 'ArrowUp' && currentSuggestions.length > 0) {
+        e.preventDefault();
+        activeSugIndex = (activeSugIndex - 1 + currentSuggestions.length) % currentSuggestions.length;
+        highlightSuggestion();
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
         clearTimeout(searchTimer);
-        runSearch(true);
+        if (activeSugIndex >= 0 && currentSuggestions[activeSugIndex]) {
+          pickSuggestion(currentSuggestions[activeSugIndex]);
+        } else {
+          updateSuggestions(true);
+        }
         searchInput.select();
       }
     });
@@ -725,8 +750,24 @@
     function clearSearch() {
       searchInput.value = '';
       document.getElementById('clear-btn').classList.add('hidden');
-      runSearch();
+      hideSuggestions();
       searchInput.focus();
+    }
+
+    function hideSuggestions() {
+      sugBox.classList.add('hidden');
+      searchInput.classList.remove('open');
+      activeSugIndex = -1;
+    }
+
+    function showSuggestions() {
+      sugBox.classList.remove('hidden');
+      searchInput.classList.add('open');
+    }
+
+    function highlightSuggestion() {
+      const nodes = sugBox.querySelectorAll('.sug-item');
+      nodes.forEach((n, idx) => n.classList.toggle('active', idx === activeSugIndex));
     }
 
     function toggleBrandFilter(brand) {
@@ -734,13 +775,15 @@
       document.querySelectorAll('.brand-chip').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.brand === activeBrand);
       });
-      runSearch();
+      updateSuggestions(false);
+      searchInput.focus();
     }
 
     function toggleHighRotation() {
       onlyHighRotation = !onlyHighRotation;
       document.getElementById('chip-rotacion').classList.toggle('active-rot', onlyHighRotation);
-      runSearch();
+      updateSuggestions(false);
+      searchInput.focus();
     }
 
     function filterByCurrentFamily() {
@@ -751,86 +794,96 @@
       document.getElementById('chip-rotacion').classList.remove('active-rot');
       searchInput.value = currentItem.familia;
       document.getElementById('clear-btn').classList.remove('hidden');
-      runSearch();
+      updateSuggestions(false);
+      searchInput.focus();
     }
 
-    function renderResultCard(item, isSelected) {
-      const pub = formatMoney(applyIva(item.pPublico));
-      const safeCode = item.codigo.replace(/'/g, "\\'");
-      return `
-        <div class="result-card ${isSelected ? 'selected' : ''}" onclick="selectProductByCode('${safeCode}')">
-          <div class="rc-top">
-            <div class="rc-tags">
-              <span class="tag-brand">${item.marca}</span>
-              <span class="mono" style="font-size:12px;font-weight:700;color:#e2e8f0;">${item.codigo}</span>
-              <span class="mono" style="font-size:12px;color:#94a3b8;">${item.clave}</span>
-              ${item.altaRotacion ? '<span style="color:#fbbf24;font-size:12px;">★</span>' : ''}
-            </div>
-            <span class="rc-price mono">${pub}</span>
-          </div>
-          <div class="rc-desc">${item.desc}</div>
-        </div>`;
-    }
-
-    function runSearch(autoSelectFirst = false) {
+    function updateSuggestions(autoPickExactOrFirst = false) {
       const q = searchInput.value.trim();
       const qUpper = q.toUpperCase();
-      const listEl = document.getElementById('results-list');
-      const countEl = document.getElementById('results-count');
+
+      if (!q && !activeBrand && !onlyHighRotation) {
+        currentSuggestions = [];
+        hideSuggestions();
+        return;
+      }
 
       if (qUpper && exactMap.has(qUpper) && !activeBrand && !onlyHighRotation) {
         const exact = exactMap.get(qUpper);
-        selectProduct(exact);
-        countEl.textContent = '1';
-        document.getElementById('results-label').textContent = 'Coincidencia exacta';
-        listEl.innerHTML = renderResultCard(exact, true);
+        if (autoPickExactOrFirst) {
+          pickSuggestion(exact);
+          return;
+        }
+        currentSuggestions = [exact];
+        renderSuggestions();
         return;
       }
 
-      let matches = [];
-      if (!q && !activeBrand && !onlyHighRotation) {
-        matches = catalog.slice(0, 40);
-        document.getElementById('results-label').textContent = 'Vista rápida del catálogo';
-      } else {
-        const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-        document.getElementById('results-label').textContent = 'Coincidencias encontradas';
-        for (let i = 0; i < catalog.length; i++) {
-          const item = catalog[i];
-          if (activeBrand && item.marca !== activeBrand) continue;
-          if (onlyHighRotation && !item.altaRotacion) continue;
-          let ok = true;
-          for (let t = 0; t < terms.length; t++) {
-            if (!item.searchBlob.includes(terms[t])) { ok = false; break; }
-          }
-          if (ok) {
-            matches.push(item);
-            if (matches.length >= 60) break;
-          }
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const matches = [];
+      const MAX_SUG = 12;
+
+      for (let i = 0; i < catalog.length; i++) {
+        const item = catalog[i];
+        if (activeBrand && item.marca !== activeBrand) continue;
+        if (onlyHighRotation && !item.altaRotacion) continue;
+        let ok = true;
+        for (let t = 0; t < terms.length; t++) {
+          if (!item.searchBlob.includes(terms[t])) { ok = false; break; }
+        }
+        if (ok) {
+          matches.push(item);
+          if (matches.length >= MAX_SUG) break;
         }
       }
 
-      countEl.textContent = matches.length === 60 ? '60+' : matches.length;
-
-      if (autoSelectFirst && matches.length > 0) {
-        selectProduct(matches[0]);
-      }
-
-      if (matches.length === 0) {
-        listEl.innerHTML = `<div class="card" style="text-align:center;font-size:12px;color:#94a3b8;">Sin resultados para "${q}"</div>`;
+      if (autoPickExactOrFirst && matches.length > 0) {
+        pickSuggestion(matches[0]);
         return;
       }
 
-      let html = '';
-      for (let i = 0; i < matches.length; i++) {
-        const item = matches[i];
-        html += renderResultCard(item, currentItem && currentItem.codigo === item.codigo);
-      }
-      listEl.innerHTML = html;
+      currentSuggestions = matches;
+      renderSuggestions();
     }
 
-    function selectProductByCode(code) {
+    function renderSuggestions() {
+      activeSugIndex = -1;
+      if (currentSuggestions.length === 0) {
+        sugBox.innerHTML = `<div class="sug-empty">Sin resultados para "${searchInput.value.trim()}"</div>`;
+        showSuggestions();
+        return;
+      }
+
+      sugBox.innerHTML = currentSuggestions.map((item, idx) => {
+        const pub = formatMoney(applyIva(item.pPublico));
+        const safeCode = item.codigo.replace(/'/g, "\\'");
+        return `
+          <div class="sug-item" data-idx="${idx}" onclick="selectProductByCode('${safeCode}', true)">
+            <div class="sug-left">
+              <div class="sug-top">
+                <span class="tag-brand">${item.marca}</span>
+                <span class="mono" style="font-size:12px;font-weight:700;color:#e2e8f0;">${item.codigo}</span>
+                <span class="mono" style="font-size:12px;color:#94a3b8;">${item.clave}</span>
+              </div>
+              <div class="sug-desc">${item.desc}</div>
+            </div>
+            <span class="sug-price mono">${pub}</span>
+          </div>`;
+      }).join('');
+      showSuggestions();
+    }
+
+    function pickSuggestion(item) {
+      hideSuggestions();
+      selectProduct(item);
+    }
+
+    function selectProductByCode(code, closeDropdown = false) {
       const item = exactMap.get(String(code).toUpperCase());
-      if (item) selectProduct(item);
+      if (item) {
+        if (closeDropdown) hideSuggestions();
+        selectProduct(item);
+      }
     }
 
     function applyIva(price) {
@@ -847,8 +900,13 @@
       document.getElementById('btn-iva-off').classList.toggle('active', !withIva);
       document.getElementById('iva-tag').textContent = withIva ? '(Neto con IVA 16%)' : '(Sin IVA)';
       document.getElementById('hero-price-label').textContent = withIva ? 'Público Neto (c/IVA)' : 'Público Sin IVA';
-      runSearch();
-      if (currentItem) renderDetail();
+      if (currentItem) {
+        renderDetail();
+        renderRelated(currentItem);
+      }
+      if (!sugBox.classList.contains('hidden')) {
+        renderSuggestions();
+      }
     }
 
     function selectProduct(item) {
@@ -866,7 +924,6 @@
       const picked = [];
       const seen = new Set([item.codigo]);
 
-      // 1) Prioridad: misma familia
       if (item.familia && familyMap.has(item.familia.toUpperCase())) {
         const famItems = familyMap.get(item.familia.toUpperCase());
         for (let i = 0; i < famItems.length && picked.length < MAX; i++) {
@@ -878,7 +935,6 @@
         }
       }
 
-      // 2) Respaldo: primeras palabras clave de la descripción
       if (picked.length < MAX) {
         const words = item.desc.toLowerCase()
           .replace(/[,."'()]/g, ' ')
@@ -910,7 +966,7 @@
         const pub = formatMoney(applyIva(rel.pPublico));
         const safeCode = rel.codigo.replace(/'/g, "\\'");
         return `
-          <div class="rel-card" onclick="selectProductByCode('${safeCode}')">
+          <div class="rel-card" onclick="selectProductByCode('${safeCode}', true)">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <span class="mono" style="font-size:11px;font-weight:700;color:#fb923c;">${rel.clave}</span>
               <span class="mono" style="font-size:12px;font-weight:800;color:#fff;">${pub}</span>
@@ -1027,7 +1083,7 @@
       navigator.clipboard.writeText(currentItem.sat);
       const el = document.getElementById('det-sat');
       const orig = el.textContent;
-      el.textContent = '¡Copiado!';
+      el.textContent = 'Copiado';
       setTimeout(() => { el.textContent = orig; }, 1000);
     }
 
@@ -1046,7 +1102,7 @@
         return;
       }
       container.innerHTML = recentHistory.map(h => `
-        <button class="btn mono" onclick="selectProductByCode('${h.codigo}')" style="font-size:11px;padding:4px 8px;">
+        <button class="btn mono" onclick="selectProductByCode('${h.codigo}', true)" style="font-size:11px;padding:4px 8px;">
           ${h.codigo} · <span style="color:#fb923c;">${h.clave}</span>
         </button>
       `).join('');
