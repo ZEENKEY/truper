@@ -657,8 +657,8 @@
     }
 
     function applyIva(price) {
-      return includeIva ? price * 1.16 : price;
-    }
+  return includeIva ? price : price / 1.16;
+}
 
     function formatMoney(n) {
       return '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
