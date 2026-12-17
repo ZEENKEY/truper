@@ -107,7 +107,7 @@
     @media (min-width: 900px) { .hint { display: block; } }
     kbd { background: #1e293b; color: #cbd5e1; padding: 1px 4px; border-radius: 4px; font-size: 10px; }
 
-    /* Grid Layout: en móvil/tablet vertical, el DETALLE (con precio gigante) va PRIMERO */
+    /* Grid Layout */
     main { flex: 1; display: grid; grid-template-columns: 1fr; gap: 14px; }
     .col-results { order: 2; }
     .col-detail { order: 1; }
@@ -135,7 +135,7 @@
     .rc-price { font-size: 14px; font-weight: 800; color: #fff; }
     .rc-desc { font-size: 12px; color: #cbd5e1; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* Detail Card con Precio HERO al principio */
+    /* Detail Card con Precio HERO */
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
     .empty-state { min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(15,23,42,0.6); }
     @media (min-width: 1024px) { .empty-state { min-height: 360px; } }
@@ -195,6 +195,25 @@
     @media (min-width: 768px) { .two-col { grid-template-columns: 1fr 1fr; } }
 
     .barcode-box { background: #fff; border-radius: 8px; padding: 8px; margin-top: 8px; display: flex; justify-content: center; overflow: hidden; }
+
+    /* Productos relacionados */
+    .related-wrap { margin-top: 12px; background: rgba(15,23,42,0.65); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+    .related-grid { display: grid; grid-template-columns: repeat(1, 1fr); gap: 8px; margin-top: 8px; }
+    @media (min-width: 600px) { .related-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1100px) { .related-grid { grid-template-columns: repeat(3, 1fr); } }
+    .rel-card {
+      background: rgba(2,6,23,0.85);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .rel-card:hover { border-color: #f97316; }
+
     .history-wrap { margin-top: 12px; background: rgba(15,23,42,0.6); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
     .history-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
@@ -287,7 +306,7 @@
   </section>
 
   <main class="container">
-    <!-- Resultados (abajo en móvil, izquierda en PC) -->
+    <!-- Resultados -->
     <div class="col-results">
       <div class="results-head">
         <span id="results-label">Resultados</span>
@@ -296,7 +315,7 @@
       <div id="results-list" class="results-list"></div>
     </div>
 
-    <!-- Ficha Detallada (ARRIBA en móvil, derecha en PC con Precio Público HERO) -->
+    <!-- Ficha Detallada -->
     <div class="col-detail">
       <div id="detail-empty" class="card empty-state">
         <div style="font-size:32px;margin-bottom:6px;">📦</div>
@@ -307,7 +326,6 @@
       </div>
 
       <div id="detail-card" class="card hidden">
-        <!-- BLOQUE HERO: Producto + PRECIO PÚBLICO GIGANTE A PRIMERA VISTA -->
         <div class="hero-top">
           <div class="hero-info">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
@@ -327,7 +345,6 @@
             </div>
           </div>
 
-          <!-- Precio Público Protagonista -->
           <div class="hero-price-box">
             <span id="hero-price-label" class="hero-price-label">Público Neto (c/IVA)</span>
             <div id="price-publico" class="hero-price-val mono">$0.00</div>
@@ -335,7 +352,6 @@
           </div>
         </div>
 
-        <!-- Otros Niveles de Precio -->
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span class="section-title">Otros Precios <span id="iva-tag" style="color:#fb923c;">(Neto con IVA 16%)</span></span>
           <span id="det-margen-code" class="mono" style="font-size:11px;color:#94a3b8;"></span>
@@ -360,7 +376,6 @@
           </div>
         </div>
 
-        <!-- Calculadora de Utilidad -->
         <div class="subpanel">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
             <span style="font-size:12px;font-weight:700;color:#34d399;">📊 Calculadora de Utilidad Real <span style="font-weight:400;color:#94a3b8;">(sobre Precio Distribuidor)</span></span>
@@ -430,6 +445,15 @@
         </div>
       </div>
 
+      <!-- Sugerencias de Productos Relacionados -->
+      <div id="related-wrap" class="related-wrap hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="section-title">✨ Productos muy relacionados</span>
+          <span id="related-sub" style="font-size:11px;color:#64748b;">Misma familia o tipo</span>
+        </div>
+        <div id="related-list" class="related-grid"></div>
+      </div>
+
       <div class="history-wrap">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span class="section-title">🕒 Consultados Recientemente</span>
@@ -484,6 +508,7 @@
 
     let catalog = [];
     let exactMap = new Map();
+    let familyMap = new Map();
     let currentItem = null;
     let includeIva = true;
     let activeBrand = null;
@@ -504,9 +529,11 @@
       document.getElementById('dist-discount').value = savedDiscount;
     }
 
+    // FIX: Solo usar "/" como atajo si el usuario NO está escribiendo en un input
     document.addEventListener('keydown', (e) => {
       const searchInput = document.getElementById('search-input');
       const printModal = document.getElementById('print-modal');
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
 
       if (e.key === 'Escape') {
         if (!printModal.classList.contains('hidden')) {
@@ -517,16 +544,15 @@
         return;
       }
 
+      if (!printModal.classList.contains('hidden')) return;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
       if (e.key === '/' || e.key === 'F2') {
         e.preventDefault();
         searchInput.focus();
         searchInput.select();
         return;
       }
-
-      if (!printModal.classList.contains('hidden')) return;
-      const activeTag = document.activeElement ? document.activeElement.tagName : '';
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
 
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         searchInput.focus();
@@ -568,6 +594,20 @@
       return 0;
     }
 
+    function pickStr(obj, keys) {
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (obj[k] !== undefined && String(obj[k]).trim() !== '') return String(obj[k]).trim();
+      }
+      const objKeys = Object.keys(obj);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const found = objKeys.find(ok => ok.includes(k));
+        if (found && String(obj[found]).trim() !== '') return String(obj[found]).trim();
+      }
+      return '';
+    }
+
     async function loadCatalog(force = false) {
       const dot = document.getElementById('status-dot');
       const statusText = document.getElementById('status-text');
@@ -591,6 +631,7 @@
 
         catalog = [];
         exactMap.clear();
+        familyMap.clear();
 
         for (let i = 0; i < rows.length; i++) {
           const rawRow = rows[i];
@@ -607,6 +648,7 @@
           if (!codigo && !clave && !desc) continue;
 
           const eanClean = cleanEan(r.EAN || r.CODIGODEBARRAS || r.UPC || r.CODIGOBARRAS);
+          const familia = String(r.FAMILIA || r.LINEA || '').trim();
 
           const item = {
             codigo,
@@ -622,19 +664,25 @@
             pMayoreo: pickNum(r, ['PRECIOMAYOREOCONIVA', 'PRECIOMAYOREO', 'PMAYOREO', 'MAYOREO']),
             pDist: pickNum(r, ['PRECIODISTRIBUIDORCONIVA', 'PRECIODISTRIBUIDOR', 'PDISTRIBUIDOR', 'DISTRIBUIDOR']),
             pMin: pickNum(r, ['PRECIOMINIMODEVENTACONIVA', 'PRECIOMINIMODEVENTA', 'PRECIOMINIMO', 'PMINIMO', 'MINIMOVENTA', 'MINIMO']),
-            familia: String(r.FAMILIA || r.LINEA || '').trim(),
+            familia,
             altaRotacion: /SI|S|1|TRUE|ALTA/i.test(String(r.ALTAROTACION || r.ROTACION || '')),
             margen: String(r.MARGEN || '').trim(),
-            peso: String(r.PESO || r.PESOKG || '').trim(),
-            volumen: String(r.VOLUMEN || '').trim(),
+            peso: pickStr(r, ['PESO', 'PESOKG', 'PESOINDIVIDUAL']),
+            volumen: pickStr(r, ['VOLUMEN', 'VOLUMENCM3', 'VOLUMENDM3', 'VOLUMENINDIVIDUAL', 'VOLUMENCAJA', 'VOL']),
             sat: String(r.CLAVESAT || r.CODIGOSAT || r.SAT || '').trim(),
-            searchBlob: `${codigo} ${clave} ${desc} ${r.MARCA || ''} ${r.FAMILIA || ''} ${eanClean}`.toLowerCase()
+            searchBlob: `${codigo} ${clave} ${desc} ${r.MARCA || ''} ${familia} ${eanClean}`.toLowerCase()
           };
 
           catalog.push(item);
           if (item.codigo) exactMap.set(item.codigo.toUpperCase(), item);
           if (item.clave) exactMap.set(item.clave.toUpperCase(), item);
           if (item.ean) exactMap.set(item.ean.toUpperCase(), item);
+
+          if (familia) {
+            const fk = familia.toUpperCase();
+            if (!familyMap.has(fk)) familyMap.set(fk, []);
+            familyMap.get(fk).push(item);
+          }
         }
 
         wb.Sheets = null;
@@ -807,6 +855,70 @@
       currentItem = item;
       addToHistory(item);
       renderDetail();
+      renderRelated(item);
+    }
+
+    function renderRelated(item) {
+      const wrap = document.getElementById('related-wrap');
+      const listEl = document.getElementById('related-list');
+      const subEl = document.getElementById('related-sub');
+      const MAX = 6;
+      const picked = [];
+      const seen = new Set([item.codigo]);
+
+      // 1) Prioridad: misma familia
+      if (item.familia && familyMap.has(item.familia.toUpperCase())) {
+        const famItems = familyMap.get(item.familia.toUpperCase());
+        for (let i = 0; i < famItems.length && picked.length < MAX; i++) {
+          const cand = famItems[i];
+          if (!seen.has(cand.codigo)) {
+            seen.add(cand.codigo);
+            picked.push(cand);
+          }
+        }
+      }
+
+      // 2) Respaldo: primeras palabras clave de la descripción
+      if (picked.length < MAX) {
+        const words = item.desc.toLowerCase()
+          .replace(/[,."'()]/g, ' ')
+          .split(/\s+/)
+          .filter(w => w.length >= 4 && !['para','tipo','cinta','con','del','las','los'].includes(w));
+        const key1 = words[0] || '';
+        const key2 = words[1] || '';
+
+        if (key1) {
+          for (let i = 0; i < catalog.length && picked.length < MAX; i++) {
+            const cand = catalog[i];
+            if (seen.has(cand.codigo)) continue;
+            const d = cand.desc.toLowerCase();
+            if (d.includes(key1) && (!key2 || d.includes(key2))) {
+              seen.add(cand.codigo);
+              picked.push(cand);
+            }
+          }
+        }
+      }
+
+      if (picked.length === 0) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      subEl.textContent = item.familia ? `Familia ${item.familia}` : 'Similares';
+      listEl.innerHTML = picked.map(rel => {
+        const pub = formatMoney(applyIva(rel.pPublico));
+        const safeCode = rel.codigo.replace(/'/g, "\\'");
+        return `
+          <div class="rel-card" onclick="selectProductByCode('${safeCode}')">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="mono" style="font-size:11px;font-weight:700;color:#fb923c;">${rel.clave}</span>
+              <span class="mono" style="font-size:12px;font-weight:800;color:#fff;">${pub}</span>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${rel.desc}</div>
+          </div>`;
+      }).join('');
+      wrap.classList.remove('hidden');
     }
 
     function renderDetail() {
@@ -842,7 +954,7 @@
       document.getElementById('det-master-total').textContent = formatMoney(pPub * currentItem.master);
 
       document.getElementById('det-peso').textContent = currentItem.peso ? `${currentItem.peso} kg` : '-';
-      document.getElementById('det-vol').textContent = currentItem.volumen ? `${currentItem.volumen} cm³` : '-';
+      document.getElementById('det-vol').textContent = currentItem.volumen ? `${currentItem.volumen}` : '-';
       document.getElementById('det-sat').textContent = currentItem.sat || 'No especificado';
       document.getElementById('det-ean-text').textContent = currentItem.ean || currentItem.codigo;
 
